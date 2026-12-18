@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from as_pictured import cli
-from as_pictured.agents import HARNESSES
+from as_pictured.agents import HARNESSES, options
 from simple_rua.agents import Harness, Launch, Opening
 
 
@@ -34,6 +34,13 @@ class ExampleHarness(Harness):
 
 
 class HarnessContract(unittest.TestCase):
+    def test_optional_native_effort(self):
+        self.assertEqual(options("claude", "claude-fable-5-2", "high", suite=True),
+                         ("claude-fable-5-2", "high"))
+        self.assertEqual(options("claude", "claude-opus-5-5", None), ("claude-opus-5-5", None))
+        with self.assertRaises(ValueError):
+            options("codex", "gpt-6.3-astra", None)
+
     def test_register_without_changing_cli(self):
         with patch.dict(HARNESSES, {ExampleHarness.name: ExampleHarness}), patch.object(cli, "run") as run:
             cli.main(["--agent", ExampleHarness.name, "--model", "dummy", "--task", "oi_0610"])

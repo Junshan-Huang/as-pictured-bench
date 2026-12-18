@@ -11,10 +11,10 @@ DEFAULTS = {"codex": ("gpt-6.3-astra", "high"), "claude": ("claude-opus-5-5", No
 def options(name, model, effort, *, suite=False):
     if name not in HARNESSES:
         raise ValueError(f"Unknown harness {name}")
+    default_model, default_effort = DEFAULTS.get(name, (None, None))
     if suite:
-        default_model, default_effort = DEFAULTS.get(name, (None, None))
         model, effort = model or default_model, effort or default_effort
-    if not model or (HARNESSES[name].efforts and not effort):
+    if not model or (default_effort and not effort):
         raise ValueError("Specify --model and any supported --effort for a reproducible run")
     return HARNESSES[name].options(model, effort)
 

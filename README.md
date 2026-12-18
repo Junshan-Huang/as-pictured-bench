@@ -131,7 +131,7 @@ suite="$PWD/output/$(date +%y%m%d-%H%M%S)-pilot3-codex"
 scripts/run_suite.sh "$suite" codex gpt-6.3-astra high
 ```
 
-The optional suite arguments are `OUTPUT_DIR AGENT MODEL [EFFORT]`. Only Codex takes the effort argument. Reusing an existing directory audits complete attempts and stops on incomplete runs or a mismatched entry. A suite contains `episodes.csv`, `objects.csv`, `scoring.json` and `summary.json`. Each attempt keeps camera views, original footage, a 2× replay, the launch configuration, the original final report and private evaluator traces.
+The optional suite arguments are `OUTPUT_DIR AGENT MODEL [EFFORT]`. Codex and Claude Code accept an explicit effort. Claude Code keeps its native setting when effort is omitted. Reusing an existing directory audits complete attempts and stops on incomplete runs or a mismatched entry. A suite contains `episodes.csv`, `objects.csv`, `scoring.json` and `summary.json`. Each attempt keeps camera views, original footage, a 2× replay, the launch configuration, the original final report and private evaluator traces.
 
 The standard 2× video shows the goal and feedback images above agent updates and tool calls. The full task instruction and evaluation timeline remain in `video/replay/index.json`.
 
