@@ -1,0 +1,5 @@
+# Default directories relative to the repository root, for reference.
+simple_rua = "external/SimpleRUA"
+organizeit_repo = "external/OrganizeIt"
+organizeit_dataset = "data/raw/OrganizeIt-Dataset"   # extracted from the HF tarball
+output = "output"

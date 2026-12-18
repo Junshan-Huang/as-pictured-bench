@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "as-pictured"
+version = "0.0.1.dev0"
+description = "As Pictured: rearrange a real-time robot scene to match one goal image"
+requires-python = ">=3.11"
+# simple-rua is installed editable from external/SimpleRUA (see scripts/setup_env.sh)
+dependencies = ["numpy==1.26.4", "scipy>=1.11"]
+
+[project.scripts]
+as-pictured = "as_pictured.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/as_pictured"]

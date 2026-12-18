@@ -1,0 +1,58 @@
+"""OrganizeIt branch: 1,000 SAPIEN scenes, each a messy/tidy pair (CC BY 4.0).
+
+Start = messy.json, goal = tidy.json (the human-authored tidy layout, rendered
+from the same fixed camera by SimpleRUA). Splits live in splits/organizeit_*.txt.
+"""
+import csv
+import json
+import tomllib
+from pathlib import Path
+
+from .. import ROOT
+from .base import Task
+
+DATASET = ROOT / "data/raw/OrganizeIt-Dataset"   # TODO: read configs/paths.toml
+INDEX = DATASET / "metadata/scene_index.csv"
+_ASSETS = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())
+YAW_PERIODS = _ASSETS["yaw_period_deg"]
+BASE_SIDE_MM = _ASSETS["base_side_mm"]
+
+
+class OrganizeItSource:
+    name = "organizeit"
+
+    def __init__(self, dataset: Path = DATASET):
+        self.dataset = dataset
+        with (dataset / "metadata/scene_index.csv").open(encoding="utf-8-sig", newline="") as file:
+            self.index = {r["id"]: r for r in csv.DictReader(file)}
+
+    def task(self, task_id):
+        row = self.index[task_id]
+        return Task(task_id, self.name, self.dataset / "organize_it_dataset" / task_id,
+                    meta=dict(row, objects=int(row["objects"])))
+
+    def tasks(self, split="organizeit_v1"):
+        ids = (ROOT / "splits" / f"{split}.txt").read_text().split()
+        return [self.task(i) for i in ids]
+
+
+def assets_for(directory, items, *, yaw_periods=YAW_PERIODS):
+    """Resolve native OrganizeIt meshes for SimpleRUA without the generation stack."""
+    root = directory.parents[1] / "asset_library"
+    sources = json.loads((root / "catalog.json").read_text())["source_roots"]
+    index = {a["asset_id"]: root / a["asset_json"]
+             for a in json.loads((root / "assets.json").read_text())["assets"]}
+    result = {}
+    for key in dict.fromkeys(item["asset_id"] for item in items):
+        file = index[key]
+        record = json.loads(file.read_text())
+        bases = {"asset_dir": file.parent, "source_root": root / sources[record["source"]]}
+        geom = record["geometry"]
+        asset = dict(scale=geom["scale"], stable_rotation=geom["stable_rotation"],
+                     yaw_period_deg=yaw_periods.get(key, 360),
+                     physics=record["physics"], yaw_sensitive=record["semantics"]["yaw_sensitive"])
+        for kind in ("visual", "collision"):
+            mesh = geom[kind + "_mesh"]
+            asset[kind] = (bases[mesh["base"]] / mesh["path"]).resolve(strict=True)
+        result[key] = asset
+    return result

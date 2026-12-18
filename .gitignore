@@ -1,0 +1,12 @@
+# third-party checkouts and data are fetched by scripts/setup_data.sh, never committed
+external/
+data/
+output/
+logs/
+configs/paths.toml
+__pycache__/
+*.egg-info/
+.venv
+.env
+.env.*
+!.env.example
