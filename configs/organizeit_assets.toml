@@ -1,7 +1,9 @@
 # OrganizeIt metadata keyed by the dataset's exact asset IDs.
-[yaw_period_deg]
-"robotwin:glb:092_notebook:1" = 180
-"objaverse:glb:perfume:0" = 180
+# Generators act about the object origin in its local stable frame.
+[symmetries]
+"robotwin:glb:092_notebook:1" = [{ axis = "z", angle_deg = 180 }]
+"objaverse:glb:perfume:0" = [{ axis = "z", angle_deg = 180 }]
+"robotwin:glb:093_brush-pen:1" = [{ axis = "y", angle_deg = "free" }]
 
 # Side length of the two inscribed squares supporting each round base.
 [base_side_mm]

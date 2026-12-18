@@ -6,17 +6,26 @@ import tempfile
 from simple_rua.replay.export import export
 
 run = Path(sys.argv[1]).resolve()
-out = run / "rescored"
+out = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else run / "rescored"
 d = json.loads((run/"video/replay/index.json").read_text())
 s = json.loads((out/"score.json").read_text())
+if s["scored_tick"] != d["result"]["tick"]:
+    raise ValueError("Rescore must use the final recorded frame")
+d["result"].update(metrics=s["metrics"], success=s["success"], reason=s["reason"])
 d["evaluations"] = []
-for sample in s["timeline"]:
-    success = "t_stable_success" in sample
-    metrics = dict(placed=sample["placed"], total=sample["total"])
-    if success:
-        metrics["time_s"] = round(sample["t_stable_success"], 2)
-    d["evaluations"].append(dict(ms=round(sample["seconds"]*1000), success=success,
-                                 metrics=metrics, reason="Rescored / yaw modulo 180 deg", terminated=success))
+with (out/"progress.jsonl").open() as frames:
+    previous = None
+    for line in frames:
+        frame = json.loads(line)
+        last = frame["tick"] == s["scored_tick"]
+        status = (frame["placed"], frame["success"])
+        if status != previous or last:
+            d["evaluations"].append(dict(ms=round(frame["seconds"]*1000), success=frame["success"],
+                metrics=dict(placed=frame["placed"], total=frame["total"]),
+                reason=s["reason"] if last else None, terminated=last and d["result"]["terminated"]))
+        previous = status
+if not previous or not last:
+    raise ValueError("Missing final progress frame")
 (out/"index.json").write_text(json.dumps(d))
 with tempfile.TemporaryDirectory(dir=out) as tmp:
     export(run, Path(tmp), d)

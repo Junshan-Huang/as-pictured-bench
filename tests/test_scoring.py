@@ -1,13 +1,18 @@
+from io import StringIO
 import json
+import os
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from as_pictured.leaderboard import aggregate_errors, review_agent_errors
-from as_pictured.scoring import Scorer
+from as_pictured.leaderboard import aggregate_errors, audit, review_agent_errors
+from as_pictured.trajectory import check_robot_frame
+from as_pictured.scoring import CONFIG, Scorer
 from as_pictured.sources.organizeit import YAW_PERIODS
 
 
@@ -119,6 +124,101 @@ class TestScore(unittest.TestCase):
         r = self.s.update(self.both, self.frame, 4.2)
         self.assertTrue(r.timed_out)
         self.assertFalse(r.success)
+
+    def test_stable_success_does_not_disable_the_deadline(self):
+        self.s.update(self.both, self.frame, 0.)
+        stable = self.s.update(self.both, self.frame, 1.)
+        self.assertTrue(stable.success)
+        self.assertFalse(stable.timed_out)
+        self.assertNotIn("t_stable_success", stable.metrics)
+        last = self.s.update(self.both, self.frame, 4.)
+        self.assertTrue(last.success)
+        self.assertTrue(last.timed_out)
+
+    @unittest.skipUnless(os.environ.get("SIMPLE_RUA_GPU_TESTS") == "1", "requires SAPIEN")
+    def test_environment_requests_stop_only_at_deadline(self):
+        from as_pictured.env import AsPictured
+
+        env = AsPictured.__new__(AsPictured)
+        env.scorer, env.trace = self.s, None
+        sample = dict(self.frame, poses=self.both)
+        env.evaluate(sample, 0.)
+        stable = env.evaluate(sample, 1.)
+        self.assertTrue(stable.success)
+        self.assertFalse(stable.terminated)
+        self.assertIsNone(stable.reason)
+        moving = env.evaluate(dict(sample, moving=True), 2.)
+        self.assertFalse(moving.success)
+        self.assertFalse(moving.terminated)
+        env.evaluate(sample, 3.)
+        last = env.evaluate(sample, 4.)
+        self.assertTrue(last.success)
+        self.assertTrue(last.terminated)
+        self.assertEqual(last.reason, "Time limit")
+
+    @unittest.skipUnless(os.environ.get("SIMPLE_RUA_GPU_TESTS") == "1", "requires SAPIEN")
+    def test_private_pose_trace_keeps_unrounded_joints_and_separate_fingers(self):
+        from as_pictured.env import AsPictured
+
+        env = AsPictured.__new__(AsPictured)
+        env.scorer, env.trace = self.s, StringIO()
+        q = np.array([.12345678] * 7 + [.025, .045], dtype=np.float32).tolist()
+        state = dict(self.frame["state"], width=.07, joints=[.1234568]*7,
+                     xyz=[.1, .2, .3], quat_wxyz=[1., 0., 0., 0.])
+        sample = dict(tick=8, step=2, moving=True, state=state, poses=self.both, q=q)
+        env.evaluate(sample, .0333334)
+        row = json.loads(env.trace.getvalue())
+        self.assertEqual(row["state"]["joints"] + row["state"]["finger_joints"], q)
+        self.assertEqual(row["state"]["xyz"], state["xyz"])
+        self.assertEqual(row["state"]["quat_wxyz"], state["quat_wxyz"])
+        self.assertEqual(row["poses"], self.both)
+        self.assertEqual((row["tick"], row["step"], row["moving"]), (8, 2, True))
+        self.assertEqual(state["joints"], [.1234568]*7)
+        self.assertNotIn("finger_joints", state)
+
+    def test_robot_frame_matches_video_and_progress(self):
+        state = dict(self.frame["state"], joints=[.1]*7, finger_joints=[.07, .07],
+                     xyz=[0., 0., .1], quat_wxyz=[1., 0., 0., 0.])
+        row = dict(state=state, tick=8, step=1, moving=True)
+        metric = dict(step=1, moving=True, task_s=.033333)
+        frame = dict(frame=1, tick=8, pts_us=33333, gap_mm=140.)
+        check_robot_frame(row, metric, frame, 1)
+        for change in (dict(frame=2), dict(tick=9), dict(pts_us=33334), dict(gap_mm=120.)):
+            with self.assertRaises(ValueError):
+                check_robot_frame(row, metric, frame | change, 1)
+        for change in (dict(joints=[.1]*6), dict(finger_joints=[.07, .06]), dict(xyz=[0., 0., np.nan])):
+            with self.assertRaises(ValueError):
+                check_robot_frame(dict(row, state=state | change), metric, frame, 1)
+
+    def test_audit_uses_final_frame_after_success_is_lost(self):
+        # Perfect at 2 s. One item moves away before the agent exits at 3 s.
+        misplaced = self.both | {"left": pose(.20)}
+        poses, metrics = [], []
+        for t, state in enumerate([misplaced, self.both, self.both, misplaced]):
+            report = self.s.update(state, self.frame, t)
+            poses.append(dict(tick=t, seconds=t, poses=state, **self.frame))
+            metrics.append(dict(tick=t, task_s=t, paused_s=0., step=t, success=report.success,
+                                terminated=report.timed_out, metrics=report.metrics))
+        self.assertEqual([f["success"] for f in metrics], [False, False, True, False])
+        with tempfile.TemporaryDirectory() as temp:
+            run = Path(temp)
+            trace = run / "trace"
+            trace.mkdir()
+            entry = dict(agent="scripted", model=None, effort=None, task="test")
+            (run/"entry.json").write_text(json.dumps(dict(**entry, config=CONFIG, asset_symmetries={})))
+            (run/"sandbox.json").write_text(json.dumps(dict(exit_code=0)))
+            (run/"result.json").write_text(json.dumps(dict(**metrics[-1], task="test", status="finished", exit_code=0)))
+            (run/"final.json").write_text(json.dumps(asdict(report)))
+            (trace/"invocation.json").write_text(json.dumps(dict(**entry, metadata=dict(max_width=.14))))
+            (trace/"session.jsonl").touch()
+            for name, rows in [("poses", poses), ("metrics", metrics)]:
+                (trace/f"{name}.jsonl").write_text("".join(json.dumps(row)+"\n" for row in rows))
+            with patch("as_pictured.leaderboard.OrganizeItSource"), patch.object(
+                    Scorer, "from_task", side_effect=[scorer(), scorer()]):
+                row = audit(run)
+        self.assertEqual((row["scored_tick"], row["task_s"], row["reason"]), (3, 3, "Agent exit"))
+        self.assertEqual((row["peak"], row["placed"], row["success"], row["aps"]), (2, 1, 0, 0))
+        self.assertAlmostEqual(row["mean_position_error_mm"], 75)
 
     def test_bad_data(self):
         with self.assertRaises(ValueError):

@@ -12,10 +12,11 @@ import sys
 from . import ROOT
 from .agents import HARNESSES, cli_path, options
 from .scoring import CONFIG
-from .sources.organizeit import YAW_PERIODS
+from .sources.organizeit import SYMMETRIES
+from .trajectory import archive
 
 
-def prepare_sandbox(out):
+def prepare_sandbox(out, camera):
     from simple_rua.tools import sandbox
     # The stock sandbox exposes /usr/bin/python3, not the simulator venv.
     lib = subprocess.check_output(["/usr/bin/python3", "-ISB", "-c",
@@ -23,6 +24,10 @@ def prepare_sandbox(out):
     target = out / "work/.local/lib" / lib
     target.mkdir(parents=True)
     shutil.copytree(Path(sys.prefix) / "agent-site", out / "obs/.python", copy_function=os.link)
+    if camera is not None:
+        from .calibration import camera_module
+        with (out / "obs/.python/camera.py").open("x") as module:
+            module.write(camera_module(camera))
     (target / "site-packages").symlink_to("../../../../obs/.python", target_is_directory=True)
     sandbox.check(out)
     check = sandbox.run(out, """set -e
@@ -81,10 +86,10 @@ def run(args, *, test_url=None):
         env = make(args.task)
         stack.callback(env.close)
         save_images(env.spec, out / "obs", ("goal",))
-        prepare_sandbox(out)
-        env.trace = stack.enter_context((out / "trace/poses.jsonl").open("x"))
+        prepare_sandbox(out, env.spec.get_robot_spec()["camera"])
+        env.trace = stack.enter_context((out / "trace/poses.jsonl").open("x", buffering=1))
         meta = dict(fixture=bool(test_url), agent=agent, task=args.task, model=args.model, effort=args.effort, config=CONFIG,
-                    asset_yaw_periods=YAW_PERIODS,
+                    asset_symmetries=SYMMETRIES, trajectory="trace/trajectory.parquet",
                     simple_rua=subprocess.check_output(["git", "-C", ROOT / "external/SimpleRUA",
                                                         "rev-parse", "HEAD"], text=True).strip())
         harness = None
@@ -99,6 +104,7 @@ def run(args, *, test_url=None):
     build(out, require_mp4=True, show_context=False)
     if result["status"] not in ("finished", "environment_terminated"):
         raise RuntimeError(f"{result['status']}: inspect {out}/trace")
+    archive(out)
     return out
 
 

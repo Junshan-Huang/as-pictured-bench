@@ -1,6 +1,7 @@
 [episode]
+end_condition = "agent_exit_or_timeout"
 time_limit_s = 900          # 15 min task time; thinking counts (SimpleRUA real-time clock)
-settle_s = 1.0              # success must hold this long with the gripper open and arm still
+settle_s = 1.0              # preceding stable interval for the current frame's success flag
 open_fraction = 0.90        # minimum measured fraction of full stroke, no finger contacts
 
 [object]                    # an object is "placed" when all hold, compared to tidy.json

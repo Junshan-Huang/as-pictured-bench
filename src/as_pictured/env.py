@@ -1,4 +1,4 @@
-"""SimpleRUA Panda with evaluator-only pose traces and automatic termination."""
+"""SimpleRUA Panda with private pose traces and a task deadline."""
 import json
 from types import SimpleNamespace
 
@@ -9,6 +9,7 @@ from simple_rua_envs.organize_it import OrganizeIt, spawn, table_material
 from simple_rua_envs.panda.robot import CAMERA_HZ, DEFAULT_GRIPPER, GRIPPERS, PHYSICS_HZ
 from simple_rua_envs.panda.scene import create_scene, create_table
 
+from .calibration import add_calibration
 from .scoring import Scorer
 from .sources.organizeit import BASE_SIDE_MM, OrganizeItSource, assets_for
 
@@ -54,10 +55,12 @@ class AsPictured(OrganizeIt):
 
     def __init__(self, directory, gripper, *, camera_hz, time_limit_s):
         super().__init__(directory, gripper, camera_hz=camera_hz)
+        add_calibration(self.spec.robot, self.camera, self.arm, self.scene.table)
         self.scorer = Scorer.from_task(directory, time_limit_s=time_limit_s, max_width=GRIPPERS[gripper])
         self.trace = None
         self.last_report = None
-        self.spec.metadata.update(time_limit_s=self.scorer.limit)
+        self.spec.metadata.update(time_limit_s=self.scorer.limit, pose_trace_version=2,
+                                  joint_names=[j.name for j in self.arm.active_joints])
         self.spec.metadata["contact_physics"]["base_support"] = dict(
             shape="two_squares_45deg", thickness_mm=2, side_mm=BASE_SIDE_MM)
 
@@ -65,14 +68,16 @@ class AsPictured(OrganizeIt):
         r = self.scorer.update(sample["poses"], sample, seconds)
         self.last_report = r
         if self.trace is not None:
-            state = sample["state"]
-            row = dict(tick=sample["tick"], seconds=seconds, poses=sample["poses"],
-                       moving=sample["moving"], state={k:state[k] for k in
-                       ("width", "left_contact", "right_contact")})
+            # The public observation rounds joints and combines the two fingers.
+            q = sample["q"]
+            if len(q) != 9:
+                raise ValueError(f"Expected 7 Panda joints and 2 fingers at tick {sample['tick']}")
+            state = dict(sample["state"], joints=q[:7], finger_joints=q[7:])
+            row = dict(tick=sample["tick"], seconds=seconds, step=sample["step"],
+                       poses=sample["poses"], moving=sample["moving"], state=state)
             self.trace.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")
-        reason = "Stable success" if r.success else "Time limit" if r.timed_out else None
-        return Evaluation(success=r.success, metrics=r.metrics,
-                          terminated=r.timed_out or r.success, reason=reason)
+        return Evaluation(success=r.success, metrics=r.metrics, terminated=r.timed_out,
+                          reason="Time limit" if r.timed_out else None)
 
 
 def make(task_id=None, *, gripper=DEFAULT_GRIPPER, camera_hz=CAMERA_HZ, time_limit_s=None):

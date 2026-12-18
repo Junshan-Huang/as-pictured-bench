@@ -47,7 +47,7 @@ The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) s
 | **Agent sees** | Task text, goal image, robot spec and live camera frames (RGB + measured robot state) |
 | **Agent controls** | `move_j`, `move_l`, `move_xyzyaw`, `gripper`, plus `observe`, `observe_goal`, `view_image`, `solve_ik`. No grasp macros, no planner, no privileged poses |
 | **Workspace** | Writable per-episode `work/`, read-only images in `obs/`, sandboxed Python and Bash via `run` |
-| **Ends** | First stable success, agent exit or 900 s of task time |
+| **Ends** | The agent finishes or the task clock reaches 900 s, whichever comes first |
 | **Scored** | Automatically, against `tidy.json` (see [protocol](docs/protocol.md)) |
 
 ### Metrics
@@ -57,17 +57,17 @@ The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) s
 | **APS ↑** | Fraction of the initial layout gap closed, scaled to 0–100 and averaged across scenes |
 | **Mean position error ↓** | Mean Euclidean distance between matched 3D centres in mm |
 | **Mean rotation error ↓** | Mean shortest 3D rotation to an equivalent target orientation in degrees |
-| **Success rate** | Fraction of scenes with all objects held within tolerance for one second |
+| **Success rate** | Fraction of scenes satisfying the one-second stability check at the final frame |
 | **Task Progress** | Fraction of objects placed at the end of the episode (partial credit) |
-| **Time to success** | Task seconds until stable success. A failed episode counts as the time limit |
+| **Time elapsed** | Task seconds until agent exit or timeout |
 | **Speed-adjusted score** (future) | `success × min(1, T_human / T)` |
 | **Position accuracy** | Separately matched using only planar and height errors |
 
-Each object contributes at the first stable success frame or the final frame on failure. APS compares that layout with the initial frame. It uses the shortest 3D rotation to an equivalent goal orientation, so a horizontal or inverted goal can earn full credit. Identical assets are matched to maximize total pose credit. See the [APS formula](docs/protocol.md#as-pictured-score-aps).
+All final metrics use the last recorded frame at agent exit or timeout. The agent can keep adjusting the layout after reaching full placement. The private `trace/trajectory.parquet` records progress and current success at every camera frame. APS compares the final layout with the initial frame. It uses the shortest 3D rotation to an equivalent goal orientation, so a horizontal or inverted goal can earn full credit. Identical assets are matched to maximize total pose credit. See the [APS formula](docs/protocol.md#as-pictured-score-aps).
 
-The main table takes an unweighted mean of scene scores. The two raw errors share a separate placement-based matching. We also report pooled errors over individual objects. For the recorded pilot, APS is computed offline from the saved poses at tick zero and `scored_tick`. The standard suite summary currently contains the raw errors and completion metrics.
+The main table takes an unweighted mean of scene scores. The two raw errors share a separate placement-based matching. We also report pooled errors over individual objects. The suite auditor computes APS from the saved poses at tick zero and `scored_tick`.
 
-The pilot allows 3 cm of planar error, 2 cm of height error, 15° of tilt and 20° of yaw. The scorer reads the asset's yaw symmetry from OrganizeIt and the local asset metadata in `configs/organizeit_assets.toml`. The eligibility conditions are documented in `docs/protocol.md`.
+The pilot allows 3 cm of planar error, 2 cm of height error, 15° of tilt and 20° of yaw. The scorer uses the [nearest equivalent goal orientation](docs/protocol.md#asset-orientation) for each asset. For example, the brush pen can roll around its long axis while its tip direction still matters. The asset rules live in `configs/organizeit_assets.toml`.
 
 ## Data
 
@@ -136,6 +136,8 @@ scripts/run_suite.sh "$suite" codex gpt-6.3-astra high
 The optional suite arguments are `OUTPUT_DIR AGENT MODEL [EFFORT]`. Codex and Claude Code accept an explicit effort. Claude Code keeps its native setting when effort is omitted. Reusing an existing directory audits complete attempts and stops on incomplete runs or a mismatched entry. A suite contains `episodes.csv`, `objects.csv`, `scoring.json` and `summary.json`. Each attempt keeps camera views, original footage, a 2× replay, the launch configuration, the original final report and private evaluator traces.
 
 The standard 2× video shows the goal and feedback images above agent updates and tool calls. The full task instruction and evaluation timeline remain in `video/replay/index.json`.
+
+For [frame-by-frame analysis](docs/protocol.md#private-frame-data), open `trace/trajectory.parquet`. Each row combines the original camera frame number, object poses, seven arm joints, both finger positions, gripper gap, contact flags, TCP pose and evaluation. Replay and audit also accept earlier JSONL recordings.
 
 ## Audit a completed suite without model calls
 

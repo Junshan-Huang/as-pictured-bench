@@ -14,7 +14,10 @@ from .base import Task
 DATASET = ROOT / "data/raw/OrganizeIt-Dataset"   # TODO: read configs/paths.toml
 INDEX = DATASET / "metadata/scene_index.csv"
 _ASSETS = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())
-YAW_PERIODS = _ASSETS["yaw_period_deg"]
+SYMMETRIES = _ASSETS["symmetries"]
+HALF_YAW = {"axis": "z", "angle_deg": 180}
+# Compatibility for older analysis scripts that only understand yaw periods.
+YAW_PERIODS = {key: 180 for key, rules in SYMMETRIES.items() if rules == [HALF_YAW]}
 BASE_SIDE_MM = _ASSETS["base_side_mm"]
 
 
@@ -36,7 +39,7 @@ class OrganizeItSource:
         return [self.task(i) for i in ids]
 
 
-def assets_for(directory, items, *, yaw_periods=YAW_PERIODS):
+def assets_for(directory, items, *, symmetries=SYMMETRIES, yaw_periods=None):
     """Resolve native OrganizeIt meshes for SimpleRUA without the generation stack."""
     root = directory.parents[1] / "asset_library"
     sources = json.loads((root / "catalog.json").read_text())["source_roots"]
@@ -49,8 +52,11 @@ def assets_for(directory, items, *, yaw_periods=YAW_PERIODS):
         bases = {"asset_dir": file.parent, "source_root": root / sources[record["source"]]}
         geom = record["geometry"]
         asset = dict(scale=geom["scale"], stable_rotation=geom["stable_rotation"],
-                     yaw_period_deg=yaw_periods.get(key, 360),
                      physics=record["physics"], yaw_sensitive=record["semantics"]["yaw_sensitive"])
+        if yaw_periods is None:
+            asset["symmetries"] = symmetries.get(key, [])
+        else:
+            asset["yaw_period_deg"] = yaw_periods.get(key, 360)
         for kind in ("visual", "collision"):
             mesh = geom[kind + "_mesh"]
             asset[kind] = (bases[mesh["base"]] / mesh["path"]).resolve(strict=True)

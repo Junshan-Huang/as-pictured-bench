@@ -129,8 +129,8 @@ def check(agent, source, out):
         (out/name).mkdir()
     for f in ("goal.png","start.png"):
         shutil.copyfile(source/"obs"/f,out/"obs"/f)
-    prepare_sandbox(out)
     inv = json.loads((source/"trace/invocation.json").read_text())
+    prepare_sandbox(out, inv["robot"].get("camera"))
     spec = SimpleNamespace(tools=(*MOTIONS,"solve_ik"), goal=True, fps=30)
     events = []
     def log(event, **fields):
@@ -186,6 +186,13 @@ def simulate(agent, out):
     """Drive the real physics and recorder through a CLI, with no live model."""
     from as_pictured.cli import run
     model = MODELS[agent]
+    STEPS[2] = ("run", {"cmd": """python3 - <<'PY'
+import numpy as np
+from camera import project_xyz, pixel_to_xy
+uv = project_xyz(0.12, -0.03, 0.1)
+np.testing.assert_allclose(pixel_to_xy(*uv, 0.1), [0.12, -0.03], atol=1e-6)
+print('pilot-python-ok')
+PY"""})
     STEPS.extend([("move_j", {"points":[[.35,-.4,0,-2,0,1.6,.7854]]}),
                   ("gripper", {"width":.04}), ("gripper", {"width":.14}),
                   ("move_j", {"points":[[.68,-.4,0,-2,0,1.6,.7854]]}), ("observe", {})])
