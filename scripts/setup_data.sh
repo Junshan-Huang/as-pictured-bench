@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p external data/raw logs
-simple_rua_rev=3de91296ec66f68b1932a89d829d0c296e364339
+simple_rua_rev=c02bacde03382b45e360ec0fb349a26519256be6
 if [ ! -d external/SimpleRUA ]; then
   git clone --no-checkout https://github.com/ctbfl/SimpleRUA external/SimpleRUA
   git -C external/SimpleRUA checkout --detach "$simple_rua_rev"

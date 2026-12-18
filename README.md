@@ -114,7 +114,7 @@ source .venv/bin/activate
 SIMPLE_RUA_GPU_TESTS=1 python -B -m unittest discover -s tests -v
 ```
 
-Fresh installs use [SimpleRUA 3de9129](https://github.com/ctbfl/SimpleRUA/tree/3de91296ec66f68b1932a89d829d0c296e364339). Existing checkouts stay in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
+Fresh installs use [SimpleRUA c02bacd](https://github.com/ctbfl/SimpleRUA/tree/c02bacde03382b45e360ec0fb349a26519256be6). For an existing checkout, update `external/SimpleRUA` to this revision before running `scripts/setup_env.sh`. The setup scripts leave existing checkouts in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
 
 ### Check the simulator without model calls
 
