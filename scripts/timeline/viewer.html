@@ -1,0 +1,277 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>AsPictured · H 时间线</title>
+<style>
+body{margin:0;background:#0a0e16;color:#dbe5f6;font:16px system-ui;text-align:center}
+canvas{width:min(100vw,calc((100vh - 90px)*16/9));display:block;margin:auto;cursor:crosshair}
+button,select{background:#203149;color:white;padding:6px 12px;border:none;border-radius:6px;cursor:pointer}
+#info{margin:8px;color:#95e5d1;font:15px monospace}
+</style>
+<canvas width="1920" height="1080"></canvas>
+<button id="play">播放 / 暂停</button> <button id="slower">−</button> <button id="faster">＋</button>
+<select id="rate"><option>0.1</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option><option>8</option></select> ×　
+点击刻度定位 · 滚轮缩放 · 点击事件查看起止 · ← → 切帧 · [ ] 前后事件
+<div id="info"></div>
+<script>
+const D=__TRACE__, end=D.duration, full=D.full, canvas=document.querySelector('canvas')
+const g=canvas.getContext('2d',{alpha:false}), goal=new Image(), video=document.createElement('video')
+goal.src='data:image/png;base64,__GOAL__'
+const ready=goal.decode(), exporting=location.hash==='#export'
+const white='#eef4ff',dim='#9eafc8',amber='#ffc36c',mint='#65e1c3',blue='#88bcff',lilac='#bfacff',rose='#ff909c'
+const bg='#0c111b', panel='#131d2c', grid='#29364a'
+const events=D.events.map(([a,b,k,n,id,t,f,s,c,o])=>({a:a/1e9,b:b===null?end:b/1e9,k,n,id,t,f,s,c,o,
+    raw:[a,b]})).sort((l,r)=>l.a-r.a||l.id-r.id)
+const lanes=[
+ ['会话',mint,'agent.session agent.launch runner.tail'],['原生工具',lilac,'cli.call'],['原生 MCP','#939efa','cli.mcp'],
+ ['工具请求',blue,'tool'],['沙箱 / 校验',lilac,'shell validate'],['轨迹规划','#86d4fa','plan'],
+ ['机械臂 / 夹爪',mint,'motion'],['路点 / 回撤',rose,'waypoint retreat'],['指尖接触','#ffd183','contact'],
+ ['观测等待',lilac,'camera.wait'],['图像落盘','#e6affb','camera.png'],['相机阻塞',rose,'camera.pause'],
+ ['物理步',blue,'physics'],['采样 / 传输','#82d0ed','sample transport'],['相机渲染',mint,'render'],
+ ['评估 / 发布','#fbb87c','evaluate publish report'],['队列 / 编码',lilac,'encoder.wait encoder.queue encode'],
+ ['采样至发布',mint,'camera.pipeline'],['消息 / 标记',dim,'message view']
+]
+const labels={'runner.tail':'退出收尾','agent.session':'会话','agent.launch':'启动','camera.pause':'相机阻塞','camera.wait':'等待取帧',
+ 'camera.png':'保存图像','cli.call':'CLI','cli.mcp':'MCP',tool:'请求',motion:'执行',plan:'规划',contact:'接触',
+ waypoint:'路点',retreat:'回撤',message:'消息',view:'查看',shell:'沙箱',validate:'校验',physics:'物理步',
+ sample:'采样',transport:'传输',render:'渲染',evaluate:'评分',publish:'发布',report:'记分写入',
+ 'encoder.queue':'编码排队','encoder.wait':'编码阻塞',encode:'编码','camera.pipeline':'采样至发布'}
+const names={move_xyzyaw:'移动',move_j:'关节运动',gripper:'夹爪',observe:'拍照',observe_goal:'目标图',
+ solve_ik:'逆运动学',run:'沙箱',view_image:'读图',L:'左指',R:'右指',LR:'双指',exec:'exec',sleep:'sleep'}
+const tiny='physics sample transport render evaluate publish report encoder.queue encoder.wait encode camera.pipeline'.split(' ')
+const details=events.filter(e=>!tiny.includes(e.k)&&!['agent.session','cli.mcp','cli.call'].includes(e.k))
+const byFrame=D.frames.map(()=>[])
+for(const e of events) {
+ const lane=lanes.find(l=>l[2].split(' ').includes(e.k))||lanes.at(-1)
+ e.color=lane[1]; (lane[3]??=[]).push(e)
+ if(e.f!=null && tiny.includes(e.k)) byFrame[e.f].push(e)
+ let name=names[e.n]||e.n||''
+ if(e.k.startsWith('camera.')) name=e.c?'#'+e.c:''
+ if(e.k==='waypoint') name='#'+e.s+'  /  '+e.n
+ if(e.k==='motion'||e.k==='plan') name='#'+e.s+'  '+name
+ if(e.k==='camera.pipeline') name='F'+e.f
+ if(e.k==='physics') name='t'+e.t
+ if(e.k==='tool') name='#'+e.c+'  '+name
+ e.label=(labels[e.k]||e.k)+'  '+name
+}
+const tracks=lanes.filter(l=>l[3]), cursor=946, x0=211, x1=1885, y0=603,y1=1027
+let windowS=full?5:20, now=0, hits=[], pinned=null, image=null, playing=false
+const fmt=t=>t.toFixed(windowS<.25?5:windowS<2?4:3), ms=t=>(t*1000).toFixed(t>0&&t<.00001?3:2)
+function box(x,y,w,h,color,r=0) {
+ g.fillStyle=color; g.beginPath(); g.roundRect(x,y,w,h,r);g.fill()
+}
+function text(str,x,y,size,color=white,bold=false,align='left',mono=false,width=1900) {
+ g.fillStyle=color;g.textAlign=align;g.textBaseline='middle'
+ g.font=(bold?'bold ':'')+size+'px '+(mono?'"DejaVu Sans Mono",':'')+'"Noto Sans CJK SC",sans-serif'
+ g.fillText(str,x,y,width)
+}
+function num(str,x,y,size,color=white,width=300) {text(str,x,y,size,color,false,'right',true,width)}
+function photo(src,x,y,w,h) {
+ g.save(); g.beginPath();g.roundRect(x,y,w,h,12);g.clip();g.drawImage(src,x,y,w,h);g.restore()
+}
+function eventList(h) {
+ box(656,86,695,448,panel,12)
+ text('事件明细',680,120,24,white,true)
+ for(const [label,x] of [['开始 H / s',1028],['结束 H / s',1170],['持续 / ms',1328]]) text(label,x,120,18,dim,false,'right')
+ const visible=windowS<.25?events.filter(e=>tiny.includes(e.k)&&Math.abs(e.a-h)<.2):
+   !full&&windowS<2?events.filter(e=>Math.abs(e.a-h)<1&&!['agent.session','cli.mcp','cli.call'].includes(e.k)):details
+ const near=visible.filter(e=>e.a<=h)
+ const active=near.filter(e=>e.b>h)
+ const future=visible.filter(e=>e.a>h).slice(0,2)
+ const list=[...new Set([...active,...near.slice(-6),...future])].sort((a,b)=>a.a-b.a)
+ while(list.length>8) list.splice(list.findIndex(e=>e.b<=h),1)
+ if(pinned&&!list.includes(pinned)) list.unshift(pinned)
+ list.slice(0,8).forEach((e,i)=>{
+   const y=172+46*i,on=e.a<=h&&e.b>h
+   if(e===pinned||on) box(668,y-21,670,42,e.color+'23',6)
+   else box(677,y-23,650,1,grid)
+   box(679,y-11,5,22,e.color,2)
+   const color=on?white:e.a>h?dim:'#c0cde2'
+   text(e.label,697,y,21,on||e===pinned?e.color:color,true,'left',false,201)
+   num(fmt(e.a),1028,y,22,color,123);num(e.raw[1]==null?'…':fmt(e.b),1170,y,22,color,123)
+   num(e.raw[1]==null?'…':e.a===e.b?'◆':ms(e.b-e.a),1328,y,21,on?e.color:color)
+   hits.push([670,y-21,667,42,e])
+ })
+}
+function micro(index) {
+ box(1371,86,519,448,panel,12)
+ if(!full) {
+   photo(goal,1390,104,480,360)
+   text('目标图',1396,497,23,white,true)
+   text('历史记录 · 内部阶段未采集',1865,497,19,dim,false,'right')
+   return
+ }
+ text('单帧放大',1394,119,24,white,true)
+ if(index<0)return
+ const batch=byFrame[index], first=batch[0].a, last=batch.at(-1).b
+ num('F'+index+'  /  '+ms(last-first)+' ms',1868,120,20,mint)
+ text('偏移 / ms',1394,160,18,dim)
+ const scale=300/Math.max(.001,last-first)
+ for(let i=0;i<=3;i++) {
+   const x=1504+100*i
+   box(x,184,1,295,grid);num(ms(i*100/scale),x+20,161,16,dim)
+ }
+ const rows=['sample','transport','render','evaluate','publish','report','encoder.wait','encoder.queue','encode']
+ rows.forEach((k,i)=>{
+   const e=batch.find(e=>e.k===k),y=199+33*i
+   text(labels[k],1394,y,18,e?white:dim)
+   if(!e){num(k==='render'?'复用':'—',1868,y,17,dim);return}
+   const x=1504+(e.a-first)*scale,w=Math.max(1.5,(e.b-e.a)*scale)
+   box(x,y-8,w,16,e.color,3);num(ms(e.b-e.a),1868,y,16,e.color)
+   hits.push([1390,y-15,480,30,e])
+ })
+ text('采样 H',1394,506,18,dim);num(first.toFixed(6)+' s',1620,506,19,white)
+ text('用时 / ms',1868,506,18,dim,false,'right')
+}
+function timeline(h) {
+ const shown=!full&&windowS<2?tracks.flatMap(l=>l[2]==='camera.pipeline'?
+   [0,1,2].map(i=>['采样至发布 '+(i+1),l[1],l[2],l[3].filter(e=>e.f%3===i)]):[l]):tracks
+ const height=(y1-y0)/shown.length, scale=(x1-x0)/windowS, x=t=>cursor+(t-h)*scale
+ box(30,550,1860,484,panel,12)
+ text('H  /  秒',55,577,20,dim,true)
+ const step=windowS/10
+ g.save();g.beginPath();g.rect(x0,552,x1-x0,480);g.clip()
+ box(x(0),y0,x(end)-x(0),y1-y0,'#192538')
+ for(let i=Math.max(0,Math.floor((h-windowS/2)/step));i*step<=Math.min(end,h+windowS);i++) {
+   const a=x(i*step)
+   box(a,y0-8,1,y1-y0+8,'#38495d')
+   text((i*step).toFixed(Math.max(0,Math.ceil(-Math.log10(step))+1)),a,577,19,dim,false,'center',true)
+ }
+ g.restore()
+ shown.forEach(([label,color,,sequence],i)=>{
+   const y=y0+height*i+height/2
+   box(45,y-height/2,1838,1,grid)
+   box(52,y-8,5,16,color,2);text(label,71,y,19,white,true)
+   for(const e of sequence) {
+     if(x(e.b)<x0) continue
+     if(x(e.a)>x1) break
+     const left=Math.max(x0,x(e.a)), w=Math.max(1.4,Math.min(x(e.b),x1)-left)
+     const on=e.a<=h&&h<e.b
+     if(e.a===e.b) {
+       g.save();g.translate(left,y);g.rotate(Math.PI/4);box(-6,-6,12,12,color,1);g.restore()
+     } else {
+       box(left,y-height/2+4,Math.max(1.4,w-1),height-8,color+(on?'eb':'88'),4)
+       if(w>72) text(e.label,left+9,y,17,bg,true,'left',false,Math.min(300,w-18))
+     }
+     if(pinned===e) box(left,y+height/2-4,w,3,white)
+     hits.push([left-2,y-height/2,w+4,height,e])
+   }
+ })
+ box(cursor-1,590,3,438,amber)
+ g.fillStyle=amber;g.beginPath();g.moveTo(cursor-10,587);g.lineTo(cursor+11,587);g.lineTo(cursor,601);g.fill()
+ box(211,1055,x1-x0,5,grid,2);box(211,1055,(x1-x0)*h/end,5,mint,2)
+ box(204+(x1-x0)*h/end,1050,15,15,white,8)
+ num(fmt(end)+' s',187,1056,19,dim)
+}
+function draw(h,i,speed) {
+ hits=[]
+ box(0,0,1920,1080,bg)
+ for(let j=0;j<3;j++) box(34+j*10,26+(2-j)*6,7,14+j*6,[blue,lilac,mint][j],2)
+ text('AsPictured',80,41,30,white,true)
+ text('主机时间线',272,42,24,dim)
+ text(D.task+'   /   '+(D.model||'脚本控制')+'  ·  '+D.agent,531,42,23,white,true)
+ text(full?'物理步已记录':'原生 CLI 记录',1220,42,21,dim)
+ num(speed+'×',1488,42,24,mint)
+ box(1520,13,370,57,'#30281e',12)
+ num('H  '+fmt(h)+' s',1859,41,34,amber)
+ box(30,86,606,448,panel,12)
+ if(i>=0) {
+   photo(image,64,86,538,403.5)
+   const [published,pts,tick,gap,source,placed,total,mm,deg]=D.frames[i]
+   box(76,98,208,34,'#09121dee',7)
+   text('F'+i+'  ·  '+(i===source?'新画面':'复用 F'+source),86,115,18,white,true,'left',false,186)
+   box(303,98,287,34,'#09121de8',7)
+   text('原评分  '+placed+'/'+total+'   '+mm.toFixed(1)+' mm   '+deg.toFixed(1)+'°',315,115,17,mint,true,'left',false,261)
+   box(45,490,576,39,'#09121de8',7)
+   text('S  '+fmt(tick/D.hz)+' s',59,510,21,mint,true)
+   num('tick '+tick,384,510,19,white)
+   num(gap.toFixed(1)+' mm',605,510,20,white)
+ } else text('等待首帧发布',235,312,25,dim)
+ eventList(h);micro(i);timeline(h)
+}
+async function capture(h,i,pixels,speed,span) {
+ if(span)windowS=span
+ if(pixels) {
+   image=new Image();image.src='data:image/jpeg;base64,'+pixels
+   await image.decode()
+ }
+ draw(h,i,speed)
+ return canvas.toDataURL('image/jpeg',.96).split(',')[1]
+}
+function frameAt(t) {
+ let lo=0,hi=D.frames.length
+ while(lo<hi){const m=(lo+hi)>>1;if(D.frames[m][0]<=t)lo=m+1;else hi=m}
+ return lo-1
+}
+function inspect(e) {
+ document.querySelector('#info').textContent=!e?'H 以第一帧采样为零点 · 竖线为当前 H · ◆ 表示瞬时事件':
+   '#'+e.id+'  '+e.k+'  '+(e.n||'')+'   H '+(e.raw[0]/1e9).toFixed(9)+' → '+
+   (e.raw[1]==null?'未结束':(e.raw[1]/1e9).toFixed(9)+' s    Δ '+((e.raw[1]-e.raw[0])/1e6).toFixed(6)+' ms')+
+   (e.t!=null?'    tick '+e.t:'')+(e.f!=null?'    F'+e.f:'')+(e.c!=null?'    call '+e.c:'')+'   '+(e.o||'')
+}
+async function interactive() {
+ await ready
+ video.src='data:video/mp4;base64,__MOVIE__'
+ await new Promise((ok,fail)=>{video.onloadeddata=ok;video.onerror=()=>fail(Error('视频解码失败'))})
+ image=video
+ let busy=false, shown=-2, last=0
+ async function seek(t) {
+   now=Math.max(0,Math.min(end,t))
+   if(busy)return
+   busy=true
+   do {
+     const h=now, i=frameAt(h)
+     if(i>=0&&shown!==i) {
+       await new Promise(ok=>{video.onseeked=ok;video.currentTime=D.frames[i][1]/1e6+.000001})
+     }
+     shown=i
+     draw(h,i,+rate.value)
+     if(h===now) break
+   } while(true)
+   busy=false
+ }
+ function loop(t) {
+   if(!playing)return
+   if(last&& !busy) seek(now+(t-last)*rate.value/1000)
+   if(!busy) last=t
+   if(now>=end) playing=false
+   else requestAnimationFrame(loop)
+ }
+ function toggle() {
+   playing=!playing;last=0
+   if(playing){if(now>=end) seek(0); requestAnimationFrame(loop)}
+ }
+ function zoom(m){windowS=Math.max(.004,Math.min(end*2.5,windowS*m));seek(now)}
+ play.onclick=toggle;slower.onclick=()=>zoom(2);faster.onclick=()=>zoom(.5)
+ rate.onchange=()=>seek(now)
+ canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?2:.5)}
+ function locate(e) {
+   const x=e.offsetX*1920/canvas.clientWidth,y=e.offsetY*1080/canvas.clientHeight
+   const hit=hits.findLast(([a,b,w,h])=>x>=a&&x<=a+w&&y>=b&&y<=b+h)
+   return [x,y,hit?.[4]]
+ }
+ canvas.onmousemove=e=>inspect(locate(e)[2]||pinned)
+ canvas.onclick=e=>{
+   playing=false
+   const [x,y,event]=locate(e)
+   pinned=event;inspect(event)
+   if(event) seek(event.a)
+   else if(y>=1035)seek((x-x0)*end/(x1-x0))
+   else if(y>=550&&x>x0)seek(now+(x-cursor)*windowS/(x1-x0))
+   else seek(now)
+ }
+ window.onkeydown=e=>{
+   if(e.key===' '){e.preventDefault();toggle();return}
+   if(e.key==='['||e.key===']'){
+     playing=false
+     const i=pinned?events.indexOf(pinned):events.findLastIndex(v=>v.a<=now)
+     pinned=events[Math.max(0,Math.min(events.length-1,i+(e.key===']'?1:-1)))]
+     inspect(pinned);seek(pinned.a)
+   }
+   if(['ArrowLeft','ArrowRight'].includes(e.key)){
+     playing=false
+     const i=Math.min(D.frames.length-1,frameAt(now)+(e.key==='ArrowLeft'?-1:1))
+     seek(i<0?0:D.frames[i][0])
+   }
+ }
+ inspect(null);await seek(Math.min(.1,end))
+}
+if(!exporting)interactive().catch(e=>document.querySelector('#info').textContent=e.message)
+</script></html>

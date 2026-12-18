@@ -72,6 +72,7 @@ def run(args, *, test_url=None):
     from simple_rua.runner import new_folder, save_images, supervise
     from simple_rua.replay.export import build
     from .env import make
+    from .host import export_host
     agent = args.agent
     stack = ExitStack()
     adapter = None if agent == "scripted" else HARNESSES[agent]
@@ -105,6 +106,7 @@ def run(args, *, test_url=None):
     if result["status"] not in ("finished", "environment_terminated"):
         raise RuntimeError(f"{result['status']}: inspect {out}/trace")
     archive(out)
+    export_host(out)
     return out
 
 

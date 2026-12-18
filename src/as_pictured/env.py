@@ -59,7 +59,7 @@ class AsPictured(OrganizeIt):
         self.scorer = Scorer.from_task(directory, time_limit_s=time_limit_s, max_width=GRIPPERS[gripper])
         self.trace = None
         self.last_report = None
-        self.spec.metadata.update(time_limit_s=self.scorer.limit, pose_trace_version=2,
+        self.spec.metadata.update(time_limit_s=self.scorer.limit, pose_trace_version=2, host_timing=1,
                                   joint_names=[j.name for j in self.arm.active_joints])
         self.spec.metadata["contact_physics"]["base_support"] = dict(
             shape="two_squares_45deg", thickness_mm=2, side_mm=BASE_SIDE_MM)
