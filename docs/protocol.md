@@ -122,6 +122,8 @@ Native conversions and tool calls remain part of the harness being measured.
 Report image delivery mode, physics and asset versions with each entry.
 In the earlier 15-run pilot only Codex received attachments. The other four
 systems were prompted to call `observe_goal` and `view_image` before moving.
+Fable received both PNGs as attachments. Neon used Antigravity's `read_file`
+on the two opening PNGs. Neither entry received extra camera calibration.
 
 ## Scoring frames
 
@@ -212,12 +214,22 @@ episodes with their count.
 
 ## Pilot results
 
-The [pilot CSV](organizeit-pilot.csv) contains one row per model, harness and scene. The README sorts entries by mean APS. A blank effort field means the CLI used its default. The model IDs include the Gemini reasoning level and Qwen quantization. DeepSeek's `deepseek-flash` alias resolved to V4.1 Flash 1214 for this pilot.
+The [pilot CSV](organizeit-pilot.csv) records one row per model, harness and scene. The README ranks entries by mean APS. Effort labels describe the setting used by each model and harness. Identical labels can have different token budgets across models.
+
+| Entry | Effort | Evidence |
+|---|---|---|
+| GPT-6.3-Astra | high | Explicit Codex effort |
+| Claude Fable 5.2 | high | Claude Code `--effort high` |
+| Claude Opus 5.5 | medium | [Claude Code default](https://code.claude.com/docs/en/model-config#adjust-effort-level), confirmed by capturing the request from CLI 2.1.352 against a local test endpoint |
+| Gemini 4 Neon and Hydrogen | high | Antigravity model IDs `gemini-4-neon-high` and `gemini-4-hydrogen-high` |
+| DeepSeek V4.1 Flash | high | All three DeepSeek Harness sessions recorded `reasoningEffort=high`, matching the [default](https://api-docs.deepseek.com/guides/thinking_mode/). The `deepseek-flash` alias resolved to V4.1 Flash 1214 |
+| Qwen3.8-Flash-Next Q8_0 | xhigh | The local GGUF chat template uses [Qwen’s default](https://huggingface.co/Qwen/Qwen3.8-Flash-Next). Neither Qwen Code 0.30.6 nor the llama.cpp launch overrode it |
 
 - **Task Progress** is the fraction of objects meeting the placement criteria at the scoring frame, averaged across scenes and displayed as a percentage. Each scene has equal weight, as it does for APS and both pose errors.
 - **Time Elapsed** is the sum of the three recorded task clocks (`task_s`), rounded to the nearest second. This measures the actual duration even when an agent exits early. Time to success uses the separate timeout rule above.
-- **Input Tokens** include cached reads and writes. **Output Tokens** use the native CLI totals. Each column sums the reported values in the CSV. Empty cells indicate missing usage records. Codex reported both counts for two scenes. Claude Code reported input for three scenes and final output for one. The other three harnesses reported both counts for all three scenes.
-- The Codex recordings used the earlier contact settings. The other four entries used repaired object bases. All five use the same pose scoring and asset symmetries.
+- **Input Tokens** include cache reads and writes. Claude Code input counts are deduplicated by message ID. Antigravity input totals include `cache_read_tokens` in addition to `input_tokens`.
+- **Output Tokens** use native final usage records. Antigravity already includes thinking in output. Each column sums available counts. Empty CSV cells and a dash for a wholly missing total indicate unavailable usage. Astra reported both counts for two scenes. Opus and Fable reported input for all three scenes. Opus returned final output usage for one scene. All three Fable sessions ended at the environment's success or time limit before Claude Code returned final output usage. The other four entries reported both counts for all three scenes.
+- The Codex recordings used earlier contact settings. The other six entries used repaired object bases. All seven share pose scoring and asset symmetries.
 
 ### Regenerate the leaderboard
 

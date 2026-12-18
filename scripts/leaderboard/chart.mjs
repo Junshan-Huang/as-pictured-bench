@@ -6,7 +6,7 @@ const asset = (name) => readFileSync(new URL(import.meta.resolve(name)))
 const ink = '#212c46',
   secondary = '#58667a',
   muted = '#758195'
-const colors = ['#62dfb3', '#7dc5ff', '#ff997c', '#aaa2fb', '#8fa1ff']
+const colors = ['#62dfb3', '#7dc5ff', '#ff997c', '#aaa2fb', '#ffcd62', '#fb93c1', '#8fa1ff']
 const stroke = (w = 2.5) => `stroke="${ink}" stroke-linecap="round" stroke-linejoin="round" stroke-width="${w}"`
 const txt = (x, y, t, size = 20, weight = 800, fill = ink, align = 'start', style = '') =>
   `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${align}" style="${style}">${t}</text>`

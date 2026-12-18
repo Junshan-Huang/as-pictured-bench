@@ -42,6 +42,8 @@ test('update only the marked table and leave a second build unchanged', () => {
   const source = 'top\n<!-- leaderboard:start -->\nold\n<!-- leaderboard:end -->\nend'
   const updated = updateReadme(source, rows)
   assert.match(updated, /^top\n<!-- leaderboard:start -->/)
+  assert.ok(updated.includes('**astra**&nbsp;<sub>(high)</sub><br><sub>+ Codex</sub>'))
+  assert.ok(!updateReadme(source, [{ ...rows[0], effort: '' }]).includes('()'))
   assert.match(updated, /62.50% \| 01:00/)
   assert.match(updated, /<!-- leaderboard:end -->\nend$/)
   assert.equal(updateReadme(updated, rows), updated)

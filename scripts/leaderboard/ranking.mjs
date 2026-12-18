@@ -3,7 +3,9 @@ import { parse } from 'csv-parse/sync'
 // CSV model ID -> display name and Lobe Icons filename stem.
 const models = new Map([
   ['gpt-6.3-astra', ['GPT-6.3-Astra', 'openai']],
+  ['gemini-4-neon-high', ['Gemini 4 Neon', 'gemini-color']],
   ['gemini-4-hydrogen-high', ['Gemini 4 Hydrogen', 'gemini-color']],
+  ['claude-fable-5-2', ['Claude Fable 5.2', 'claude-color']],
   ['claude-opus-5-5', ['Claude Opus 5.5', 'claude-color']],
   ['deepseek-flash', ['DeepSeek V4.1 Flash', 'deepseek-color']],
   ['Qwen3.8-Flash-Next-Q8_0', ['Qwen3.8-Flash-Next', 'qwen-color']],
@@ -104,7 +106,8 @@ export function updateReadme(readme, rows) {
     '|:---|---:|---:|---:|---:|---:|---:|---:|',
   ]
   for (const r of rows) {
-    const label = `**${cell(r.model).replaceAll(' ', '&nbsp;')}**<br><sub>+ ${cell(r.harness)}</sub>`
+    const effort = r.effort ? `&nbsp;<sub>(${cell(r.effort)})</sub>` : ''
+    const label = `**${cell(r.model).replaceAll(' ', '&nbsp;')}**${effort}<br><sub>+ ${cell(r.harness)}</sub>`
     const time = pad(Math.floor(r.seconds / 60)) + ':' + pad(r.seconds % 60)
     const cells = [
       label,

@@ -16,11 +16,13 @@
 
 | Model + Harness | APS | Task<br>Progress | Time<br>Elapsed | Position<br>Error | Rotation<br>Error | Input<br>Tokens | Output<br>Tokens |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| **GPT-6.3-Astra**<br><sub>+ Codex</sub> | **98.47** | 100.00% | 18:46 | 3.35&nbsp;mm | 3.52° | 5,665,053 | 10,894 |
-| **Gemini&nbsp;4&nbsp;Hydrogen**<br><sub>+ Antigravity CLI</sub> | **61.13** | 58.10% | 39:52 | 117.29&nbsp;mm | 41.74° | 34,456,187 | 250,829 |
-| **Claude&nbsp;Opus&nbsp;5.5**<br><sub>+ Claude Code</sub> | **50.99** | 38.10% | 37:14 | 120.49&nbsp;mm | 69.41° | 26,564,832 | 54,817 |
-| **DeepSeek&nbsp;V4.1&nbsp;Flash**<br><sub>+ DeepSeek Harness</sub> | **9.01** | 8.33% | 45:00 | 266.60&nbsp;mm | 83.97° | 40,761,035 | 426,601 |
-| **Qwen3.8-Flash-Next**<br><sub>+ Qwen Code</sub> | **0.00** | 0.00% | 45:00 | 287.30&nbsp;mm | 100.38° | 8,724,116 | 249,189 |
+| **GPT-6.3-Astra**&nbsp;<sub>(high)</sub><br><sub>+ Codex</sub> | **98.47** | 100.00% | 18:46 | 3.35&nbsp;mm | 3.52° | 5,665,053 | 10,894 |
+| **Claude&nbsp;Fable&nbsp;5.2**&nbsp;<sub>(high)</sub><br><sub>+ Claude Code</sub> | **64.53** | 57.62% | 36:14 | 112.15&nbsp;mm | 40.11° | 10,953,282 | — |
+| **Gemini&nbsp;4&nbsp;Hydrogen**&nbsp;<sub>(high)</sub><br><sub>+ Antigravity CLI</sub> | **61.13** | 58.10% | 39:52 | 117.29&nbsp;mm | 41.74° | 34,456,187 | 250,829 |
+| **Gemini&nbsp;4&nbsp;Neon**&nbsp;<sub>(high)</sub><br><sub>+ Antigravity CLI</sub> | **58.49** | 57.38% | 45:00 | 146.15&nbsp;mm | 56.78° | 17,308,412 | 220,732 |
+| **Claude&nbsp;Opus&nbsp;5.5**&nbsp;<sub>(medium)</sub><br><sub>+ Claude Code</sub> | **50.99** | 38.10% | 37:14 | 120.49&nbsp;mm | 69.41° | 26,564,832 | 54,817 |
+| **DeepSeek&nbsp;V4.1&nbsp;Flash**&nbsp;<sub>(high)</sub><br><sub>+ DeepSeek Harness</sub> | **9.01** | 8.33% | 45:00 | 266.60&nbsp;mm | 83.97° | 40,761,035 | 426,601 |
+| **Qwen3.8-Flash-Next**&nbsp;<sub>(xhigh)</sub><br><sub>+ Qwen Code</sub> | **0.00** | 0.00% | 45:00 | 287.30&nbsp;mm | 100.38° | 8,724,116 | 249,189 |
 
 <!-- leaderboard:end -->
 
@@ -30,7 +32,7 @@ Task Progress is the percentage of objects placed correctly. Scores and errors a
 
 **As Pictured** gives the agent a robot arm, a messy table and one **goal image**. The image alone specifies where each object belongs. The agent sees the current camera view and measured robot state. Only the evaluator has access to object poses.
 
-The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) scenes and five [coding agent setups](#harnesses). WAM and VLA evaluations are planned.
+The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) scenes and seven [model and harness combinations](#harnesses). WAM and VLA evaluations are planned.
 
 - **A picture is the natural spec for "put it back like this".** Small features can make a half turn difficult to distinguish. The task tests visual grounding, correspondence and spatial planning together.
 - **Real time makes the number meaningful.** Two agents can reach the same final layout in 30 seconds and 10 minutes. We report elapsed task time separately from APS. Inference, tool calls and motion all count.
@@ -112,7 +114,7 @@ source .venv/bin/activate
 SIMPLE_RUA_GPU_TESTS=1 python -B -m unittest discover -s tests -v
 ```
 
-Fresh installs use [SimpleRUA 03c8065](https://github.com/ctbfl/SimpleRUA/tree/03c80652852f777bec80643fa46cb55f9983171a). Existing checkouts stay in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
+Fresh installs use [SimpleRUA 3de9129](https://github.com/ctbfl/SimpleRUA/tree/3de91296ec66f68b1932a89d829d0c296e364339). Existing checkouts stay in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
 
 ### Check the simulator without model calls
 
@@ -150,18 +152,27 @@ The auditor checks the original score at every recorded frame before evaluating 
 | Model | CLI tested | Status | Live credentials or settings |
 |---|---|---|---|
 | GPT-6.3-Astra | Codex 0.178.0 | Three scenes with earlier contact settings | Local Codex login |
-| Opus 5.5 | Claude Code 2.1.352 | Three scenes with repaired object bases | Existing Claude Code login or ANTHROPIC_API_KEY |
+| Claude Opus 5.5 | Claude Code 2.1.352 | Three scenes with repaired object bases | Existing Claude Code login or ANTHROPIC_API_KEY |
+| Claude Fable 5.2 | Claude Code 2.1.352 | Three scenes with repaired object bases | Existing Claude Code login or ANTHROPIC_API_KEY |
 | DeepSeek V4.1 Flash 1214 | DeepSeek Harness 0.3.0-rc.3 | Three scenes with repaired object bases | DEEPSEEK_API_KEY |
 | Gemini 4 Hydrogen High | Antigravity CLI 1.6.0 | Three scenes with repaired object bases | Local Antigravity login and AGY_USE_LOGIN=1 |
+| Gemini 4 Neon High | Antigravity CLI 1.6.0 | Three scenes with repaired object bases | Local Antigravity login and AGY_USE_LOGIN=1 |
 | Qwen3.8-Flash-Next Q8_0 | Qwen Code 0.30.6 | Three scenes with repaired object bases | Local llama.cpp b13435, QWEN_BASE_URL and a local bearer token |
 
 Compare entries only when their contact settings and asset geometry match. Changing a collision shape changes the trajectory and requires a fresh run.
 
-Each CLI has a registered harness adapter. The shared supervisor supplies the task, robot specification, first observation, opening image paths and allowed tools. The adapter handles native image delivery, session configuration and event parsing. The original 15 runs predate this interface. See the [harness integration guide](docs/harnesses.md).
+Each CLI has a registered harness adapter. The shared supervisor supplies the task, robot specification, first observation, opening image paths and allowed tools. The adapter handles native image delivery, session configuration and event parsing. The Fable and Neon runs use this interface. The original 15 runs predate it. See the [harness integration guide](docs/harnesses.md).
 
-For the examples below, set `out` to a new directory for each entry. The Claude suite defaults to `claude-opus-5-5`. Each episode starts a single `claude -p` process with its own UUID. Tool calls, images and follow-up requests share that conversation. The next episode starts a new process with a fresh workspace and MCP server. Sessions end with the episode. Only the benchmark keeps the event log. The CLI uses the existing login in restricted mode when no API key is supplied. Setting ANTHROPIC_API_KEY selects API billing in bare mode. Offline tests use an isolated local endpoint.
+Run Fable and Neon with separate output directories. The Neon model ID selects high effort.
 
-To use an Antigravity account over SSH, sign in with `agy login` and run
+```sh
+bash scripts/run_suite.sh "$PWD/output/$(date +%y%m%d-%H%M%S)-fable" claude claude-fable-5-2 high
+AGY_USE_LOGIN=1 bash scripts/run_suite.sh "$PWD/output/$(date +%y%m%d-%H%M%S)-neon" agy gemini-4-neon-high
+```
+
+The Claude suite defaults to `claude-opus-5-5`. Each episode starts a single `claude -p` process with its own UUID. Tool calls, images and follow-up requests share that conversation. The next episode starts a new process with a fresh workspace and MCP server. Sessions end with the episode. Only the benchmark keeps the event log. The CLI uses the existing login in restricted mode when no API key is supplied. Setting ANTHROPIC_API_KEY selects API billing in bare mode. Offline tests use an isolated local endpoint.
+
+For the remaining examples, set `out` to a new directory for each entry. To use an Antigravity account over SSH, sign in with `agy login` and run
 `AGY_USE_LOGIN=1 bash scripts/run_suite.sh "$out" agy gemini-4-hydrogen-high`
 from a session with `SSH_TTY` set. The adapter creates a separate home and
 conversation per scene. It temporarily links the CLI login file during the
