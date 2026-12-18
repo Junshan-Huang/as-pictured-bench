@@ -218,3 +218,20 @@ The [pilot CSV](organizeit-pilot.csv) contains one row per model, harness and sc
 - **Time Elapsed** is the sum of the three recorded task clocks (`task_s`), rounded to the nearest second. This measures the actual duration even when an agent exits early. Time to success uses the separate timeout rule above.
 - **Input Tokens** include cached reads and writes. **Output Tokens** use the native CLI totals. Each column sums the reported values in the CSV. Empty cells indicate missing usage records. Codex reported both counts for two scenes. Claude Code reported input for three scenes and final output for one. The other three harnesses reported both counts for all three scenes.
 - The Codex recordings used the earlier contact settings. The other four entries used repaired object bases. All five use the same pose scoring and asset symmetries.
+
+### Regenerate the leaderboard
+
+The [generator](../scripts/leaderboard/build.mjs) uses the published CSV and the [pilot split](../splits/organizeit_pilot3.txt). It needs Node.js 22 or newer and npm. Install the locked dependencies and Chromium headless shell once from the repository root.
+
+```sh
+npm --prefix scripts/leaderboard ci
+npm --prefix scripts/leaderboard run browser
+```
+
+Add one CSV row per scene for each combination of model, harness and effort. Leave missing token counts blank. For a new model, add its display name and Lobe Icons filename stem in [ranking.mjs](../scripts/leaderboard/ranking.mjs). Unlisted models use their ID and first letter.
+
+```sh
+npm --prefix scripts/leaderboard run build
+```
+
+This command ranks entries by unrounded mean APS, assigns the crown to the leader, and updates both PNGs and the marked README table. The [chart source](../scripts/leaderboard/chart.mjs) contains the layout, colors and artwork. Run `npm --prefix scripts/leaderboard test` to check aggregation and table updates.

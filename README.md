@@ -8,9 +8,11 @@
 <p align="center">
   <picture>
     <source media="(max-width: 620px)" srcset="docs/media/pilot-mobile.png">
-    <img src="docs/media/pilot.png" width="100%" alt="OrganizeIt pilot ranked by As Pictured Score. GPT-6.3-Astra + Codex leads with 98.47 APS. All five results follow in the table.">
+    <img src="docs/media/pilot.png" width="100%" alt="OrganizeIt pilot ranked by As Pictured Score. The table below lists each model and harness with all seven metrics.">
   </picture>
 </p>
+
+<!-- leaderboard:start -->
 
 | Model + Harness | APS | Task<br>Progress | Time<br>Elapsed | Position<br>Error | Rotation<br>Error | Input<br>Tokens | Output<br>Tokens |
 |:---|---:|---:|---:|---:|---:|---:|---:|
@@ -19,6 +21,8 @@
 | **Claude&nbsp;Opus&nbsp;5.5**<br><sub>+ Claude Code</sub> | **50.99** | 38.10% | 37:14 | 120.49&nbsp;mm | 69.41° | 26,564,832 | 54,817 |
 | **DeepSeek&nbsp;V4.1&nbsp;Flash**<br><sub>+ DeepSeek Harness</sub> | **9.01** | 8.33% | 45:00 | 266.60&nbsp;mm | 83.97° | 40,761,035 | 426,601 |
 | **Qwen3.8-Flash-Next**<br><sub>+ Qwen Code</sub> | **0.00** | 0.00% | 45:00 | 287.30&nbsp;mm | 100.38° | 8,724,116 | 249,189 |
+
+<!-- leaderboard:end -->
 
 Task Progress is the percentage of objects placed correctly. Scores and errors are scene averages. Time (mm:ss) and [reported tokens](docs/protocol.md#pilot-results) are totals. [View per-scene results](docs/organizeit-pilot.csv).
 

@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { rank, updateReadme } from './ranking.mjs'
+
+const tasks = ['a', 'b']
+const header =
+  'model,harness,effort,task,aps,placed,objects,elapsed_s,position_mm,rotation_deg,input_tokens,output_tokens'
+const first = 'astra,Codex,high,a,90,1,1,30.25,1,6,100,'
+const second = 'astra,Codex,high,b,70,1,4,29.5,5,20,200,'
+const csv = [header, first, second].join('\n')
+
+test('average by scene, sum actual time and distinguish missing usage from zero', () => {
+  const [row] = rank(csv, tasks)
+  assert.deepEqual([row.score, row.progress, row.position, row.rotation], [80, 62.5, 3, 13])
+  assert.deepEqual([row.seconds, row.input, row.output], [60, 300, null])
+  assert.equal(rank(csv.replace('100,', '100,0'), tasks)[0].output, 0)
+})
+
+test('rank separate harnesses and efforts before rounding', () => {
+  const another = [first, second].map((line) => line.replace('Codex', 'OpenCode').replace('90,', '90.001,'))
+  const otherEffort = [first, second].map((line) => line.replace('high', 'low').replace('70,', '60,'))
+  const rows = rank([csv, ...another, ...otherEffort].join('\n'), tasks)
+  assert.deepEqual(
+    rows.map((r) => [r.harness, r.effort]),
+    [
+      ['OpenCode', 'high'],
+      ['Codex', 'high'],
+      ['Codex', 'low'],
+    ],
+  )
+})
+
+test('incomplete, duplicated and malformed results cannot replace the leaderboard', () => {
+  assert.throws(() => rank(header + '\n' + first, tasks), /Missing b/)
+  assert.throws(() => rank(csv + '\n' + first, tasks), /Duplicate a/)
+  assert.throws(() => rank(csv.replace('90,', ','), tasks), /Invalid aps/)
+  assert.throws(() => rank(csv.replace('90,', '101,'), tasks), /Out-of-range/)
+})
+
+test('update only the marked table and leave a second build unchanged', () => {
+  const rows = rank(csv, tasks)
+  const source = 'top\n<!-- leaderboard:start -->\nold\n<!-- leaderboard:end -->\nend'
+  const updated = updateReadme(source, rows)
+  assert.match(updated, /^top\n<!-- leaderboard:start -->/)
+  assert.match(updated, /62.50% \| 01:00/)
+  assert.match(updated, /<!-- leaderboard:end -->\nend$/)
+  assert.equal(updateReadme(updated, rows), updated)
+  assert.throws(() => updateReadme(source + source, rows), /one marked/)
+})
