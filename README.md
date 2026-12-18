@@ -38,6 +38,8 @@ The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) s
 - **Real time makes the number meaningful.** Two agents can reach the same final layout in 30 seconds and 10 minutes. We report elapsed task time separately from APS. Inference, tool calls and motion all count.
 - **One row per base model × agent harness.** Each agent keeps its own planning and context management. SimpleRUA supplies the same robot tools, workspace permissions and clock to every entry.
 
+The [development roadmap](docs/roadmap.md) describes how we plan to expand goal-image tasks and measure deployment time across parallel evaluations.
+
 ## Task
 
 | | |
