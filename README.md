@@ -1,21 +1,32 @@
-<h1 align="center">As Pictured: A Real-Time Benchmark for Goal-Image-Conditioned Robotic Manipulation</h1>
+<h1 align="center">As Pictured: A Real-Time Benchmark for<br> Goal-Image-Conditioned Robotic Manipulation</h1>
 
 <p align="center">
   <b>Can a robot rearrange a table to match a single goal image?</b><br>
   Designed to evaluate VLMs, WAMs, and VLAs in real time. Powered by <a href="https://github.com/ctbfl/SimpleRUA">SimpleRUA</a>.
 </p>
 
----
+<p align="center">
+  <picture>
+    <source media="(max-width: 620px)" srcset="docs/media/pilot-mobile.png">
+    <img src="docs/media/pilot.png" width="100%" alt="OrganizeIt pilot ranked by As Pictured Score. GPT-6.3-Astra + Codex leads with 98.47 APS. All five results follow in the table.">
+  </picture>
+</p>
 
-**As Pictured** gives an agent a robot arm, a messy table and a single **goal image**. The image alone specifies where each object belongs. The agent sees the current camera view and measured robot state. Only the evaluator has access to object poses.
+| Model + Harness | APS | Task<br>Progress | Time<br>Elapsed | Position<br>Error | Rotation<br>Error | Input<br>Tokens | Output<br>Tokens |
+|:---|---:|---:|---:|---:|---:|---:|---:|
+| **GPT-6.3-Astra**<br><sub>+ Codex</sub> | **98.47** | 100.00% | 18:46 | 3.35&nbsp;mm | 3.52° | 5,665,053 | 10,894 |
+| **Gemini&nbsp;4&nbsp;Hydrogen**<br><sub>+ Antigravity CLI</sub> | **61.13** | 58.10% | 39:52 | 117.29&nbsp;mm | 41.74° | 34,456,187 | 250,829 |
+| **Claude&nbsp;Opus&nbsp;5.5**<br><sub>+ Claude Code</sub> | **50.99** | 38.10% | 37:14 | 120.49&nbsp;mm | 69.41° | 26,564,832 | 54,817 |
+| **DeepSeek&nbsp;V4.1&nbsp;Flash**<br><sub>+ DeepSeek Harness</sub> | **9.01** | 8.33% | 45:00 | 266.60&nbsp;mm | 83.97° | 40,761,035 | 426,601 |
+| **Qwen3.8-Flash-Next**<br><sub>+ Qwen Code</sub> | **0.00** | 0.00% | 45:00 | 287.30&nbsp;mm | 100.38° | 8,724,116 | 249,189 |
 
-The clock runs in **real time**. Physics continues while the model thinks. We measure the **As Pictured Score (APS)** on a 0–100 scale alongside mean 3D position error in millimetres and mean 3D rotation error in degrees.
-
-The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) scenes and five [coding agent setups](#harnesses). WAM and VLA evaluations are planned.
-
-> **OrganizeIt pilot · 3 scenes** — GPT-6.3-Astra × Codex + SimpleRUA scored **98.47 APS** with **3.35 mm position error** and **3.52° rotation error**, weighting the three scenes equally. It completed all three in a mean of 359.53 seconds. These recordings use the earlier contact settings.
+Task Progress is the percentage of objects placed correctly. Scores and errors are scene averages. Time (mm:ss) and [reported tokens](docs/protocol.md#pilot-results) are totals. [View per-scene results](docs/organizeit-pilot.csv).
 
 ## Why goal images, and why real time
+
+**As Pictured** gives the agent a robot arm, a messy table and one **goal image**. The image alone specifies where each object belongs. The agent sees the current camera view and measured robot state. Only the evaluator has access to object poses.
+
+The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) scenes and five [coding agent setups](#harnesses). WAM and VLA evaluations are planned.
 
 - **A picture is the natural spec for "put it back like this".** Small features can make a half turn difficult to distinguish. The task tests visual grounding, correspondence and spatial planning together.
 - **Real time makes the number meaningful.** Two agents can reach the same final layout in 30 seconds and 10 minutes. We report elapsed task time separately from APS. Inference, tool calls and motion all count.
@@ -41,7 +52,7 @@ The first pilot uses three [OrganizeIt](https://ru-arcl.github.io/OrganizeIt/) s
 | **Mean position error ↓** | Mean Euclidean distance between matched 3D centres in mm |
 | **Mean rotation error ↓** | Mean shortest 3D rotation to an equivalent target orientation in degrees |
 | **Success rate** | Fraction of scenes with all objects held within tolerance for one second |
-| **Object accuracy** | Fraction of objects placed at the end of the episode (partial credit) |
+| **Task Progress** | Fraction of objects placed at the end of the episode (partial credit) |
 | **Time to success** | Task seconds until stable success. A failed episode counts as the time limit |
 | **Speed-adjusted score** (future) | `success × min(1, T_human / T)` |
 | **Position accuracy** | Separately matched using only planar and height errors |
@@ -183,6 +194,7 @@ See the [benchmark comparison](docs/competitors.md) for other task definitions, 
 
 ## Credits and licenses
 
+- Model icons from [Lobe Icons](https://github.com/lobehub/lobe-icons) ([MIT license](docs/media/LOBE-ICONS-LICENSE)).
 - Harness: [SimpleRUA](https://github.com/ctbfl/SimpleRUA) (Apache-2.0).
 - Scenes: [OrganizeIt-Dataset](https://huggingface.co/datasets/JunshanHuang/OrganizeIt-Dataset), whose annotations and layouts are CC BY 4.0. Models and textures keep their upstream licenses.
 

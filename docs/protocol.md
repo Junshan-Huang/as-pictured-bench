@@ -209,3 +209,12 @@ Aggregate unrounded values and round only for display.
 
 Report the mean completion time including timeouts and the median for successful
 episodes with their count.
+
+## Pilot results
+
+The [pilot CSV](organizeit-pilot.csv) contains one row per model, harness and scene. The README sorts entries by mean APS. A blank effort field means the CLI used its default. The model IDs include the Gemini reasoning level and Qwen quantization. DeepSeek's `deepseek-flash` alias resolved to V4.1 Flash 1214 for this pilot.
+
+- **Task Progress** is the fraction of objects meeting the placement criteria at the scoring frame, averaged across scenes and displayed as a percentage. Each scene has equal weight, as it does for APS and both pose errors.
+- **Time Elapsed** is the sum of the three recorded task clocks (`task_s`), rounded to the nearest second. This measures the actual duration even when an agent exits early. Time to success uses the separate timeout rule above.
+- **Input Tokens** include cached reads and writes. **Output Tokens** use the native CLI totals. Each column sums the reported values in the CSV. Empty cells indicate missing usage records. Codex reported both counts for two scenes. Claude Code reported input for three scenes and final output for one. The other three harnesses reported both counts for all three scenes.
+- The Codex recordings used the earlier contact settings. The other four entries used repaired object bases. All five use the same pose scoring and asset symmetries.
