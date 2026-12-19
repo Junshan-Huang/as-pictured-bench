@@ -51,7 +51,7 @@ same task prompt, observations, robot tools, sandbox permissions and task clock.
   for every task so the suite audit can detect mixed configurations.
 - **Workspace:** Match the SimpleRUA Codex sandbox. Each episode starts with
   a fresh writable `work/` and read-only `obs/` containing the goal and camera
-  images. Agents may use `run` for Bash and Python with NumPy and Pillow, save
+  images. Agents may use `run` for Bash and Python with NumPy 1.26.4, SciPy 1.17.1 and Pillow 13.0.0, save
   derived images or scripts in `work/`, and inspect their results. Disable
   tools that bypass this boundary. Agent code has no network access or access
   to the dataset, private traces, live scores or other episodes.

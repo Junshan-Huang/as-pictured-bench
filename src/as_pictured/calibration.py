@@ -21,7 +21,7 @@ def add_calibration(robot, camera, arm, table):
             R=rotation.round(7).tolist(),
         ),
         python=dict(
-            runtime="Use python3 via run. NumPy and Pillow are installed.",
+            runtime="Use python3 via run. NumPy, SciPy and Pillow are installed.",
             imports="from camera import project_xyz, pixel_to_xy",
             project_xyz="project_xyz(x, y, z) takes table coordinates in metres and returns (u, v) in original pixels.",
             pixel_to_xy="pixel_to_xy(u, v, z) returns (x, y) in metres on the horizontal plane at your supplied table z.",

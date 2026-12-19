@@ -34,9 +34,16 @@ def prepare_sandbox(out, camera):
 python3 - <<'PY'
 from PIL import Image
 import numpy as np
+import scipy
+from scipy.optimize import linear_sum_assignment
 import errno, os, socket
 from pathlib import Path
 obs = Path(os.environ['OBS'])
+for module in (np, scipy, Image):
+    if not Path(module.__file__).parent.parent.samefile(obs / '.python'):
+        raise RuntimeError(f'Unexpected package source: {module.__file__}')
+if scipy.__version__ != '1.17.1' or linear_sum_assignment([[9, 1], [2, 5]])[1].tolist() != [1, 0]:
+    raise RuntimeError('SciPy preflight failed')
 img = Image.open(obs/'goal.png')
 img.crop((0,0,16,16)).save('probe.png')
 Path('probe.png').unlink()
@@ -48,7 +55,7 @@ for op in (lambda: (obs/'probe').touch(), lambda: Path('../trace').stat() and os
             raise
         continue
     raise RuntimeError('Unexpected sandbox access')
-print('numpy', np.__version__, 'Pillow', Image.__version__, 'goal', img.size)
+print('numpy', np.__version__, 'scipy', scipy.__version__, 'Pillow', Image.__version__, 'goal', img.size)
 PY""")
     (out / "sandbox.json").write_text(json.dumps(check, indent=2))
     if check["exit_code"]:

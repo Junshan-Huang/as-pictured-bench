@@ -22,6 +22,7 @@ class Calibration(unittest.TestCase):
         spec = robot_spec(arm, "linear140")
         add_calibration(spec, camera, arm, table)
         self.assertEqual(spec["arm_base"]["xyz_m"], [-.04, .49, 0])
+        self.assertIn("SciPy", spec["python"]["runtime"])
         tcp = spec["gripper"]["tcp"]
         self.assertEqual(tcp["pad_face_size_m"], [.018, .018])
         self.assertEqual(tcp["table_touch_z_m"], .009)

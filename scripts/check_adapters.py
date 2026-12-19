@@ -23,7 +23,7 @@ MODELS = dict(claude="claude-opus-5-5",dsh="deepseek-flash",qwen="qwen3-vl-plus"
 STEPS = [
     ("observe_goal", {}),
     ("view_image", {"path": "../obs/start.png"}),
-    ("run", {"cmd": "python3 -c \"import numpy, PIL; print('pilot-python-ok')\""}),
+    ("run", {"cmd": "python3 -c \"import numpy, scipy, PIL; print('pilot-python-ok')\""}),
 ]
 
 
