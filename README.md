@@ -105,7 +105,7 @@ OrganizeIt is the first source. Each module in `src/as_pictured/sources/` suppli
 
 ## Run the pilot
 
-Use Linux x86-64 with an NVIDIA GPU, Vulkan, FFmpeg, ffprobe and DejaVu fonts. The sandbox needs a systemd user session, Landlock ABI 6 or later and a system Python at `/usr/bin/python3`. Install `uv` and the Hugging Face CLI (`hf`) first. Allow space for the 10 GB dataset archive, about 14 GB of extracted data and your recordings.
+Use Linux x86-64 with an NVIDIA GPU, Vulkan, FFmpeg, ffprobe and DejaVu fonts. The sandbox needs a systemd user session, Landlock ABI 4 or later and a system Python at `/usr/bin/python3`. Install `uv` and the Hugging Face CLI (`hf`) first. Allow space for the 10 GB dataset archive, about 14 GB of extracted data and your recordings.
 
 ```sh
 git clone https://github.com/ctbfl/as-pictured-bench.git
@@ -113,10 +113,11 @@ cd as-pictured-bench
 scripts/setup_data.sh
 scripts/setup_env.sh
 source .venv/bin/activate
+SIMPLE_RUA_SANDBOX_TESTS=1 python -B -m unittest discover -s external/SimpleRUA/tests -p test_sandbox.py -v
 SIMPLE_RUA_GPU_TESTS=1 python -B -m unittest discover -s tests -v
 ```
 
-Fresh installs use [SimpleRUA 885fbf5](https://github.com/ctbfl/SimpleRUA/tree/885fbf53ffb9ca8bda2da0ab821441867248b10d). For an existing checkout, update `external/SimpleRUA` to this revision before running `scripts/setup_env.sh`. The setup scripts leave existing checkouts in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
+Fresh installs use [SimpleRUA 158c013](https://github.com/ctbfl/SimpleRUA/tree/158c013da36b5c52d252c45380495f6b0e91d845). For an existing checkout, update `external/SimpleRUA` to this revision before running `scripts/setup_env.sh`. The setup scripts leave existing checkouts in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
 
 ### Check the simulator without model calls
 
