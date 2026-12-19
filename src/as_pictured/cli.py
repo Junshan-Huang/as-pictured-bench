@@ -100,7 +100,10 @@ def run(args, *, test_url=None):
             env = make(args.task)
         stack.callback(env.close)
         save_images(env.spec, out / "obs", ("goal",))
-        prepare_sandbox(out, env.spec.get_robot_spec()["camera"])
+        # Scripted target probes have no run tool and never enter the leaderboard.
+        # All live harnesses and standard suite audits require the sandbox.
+        if adapter is not None or driver is None:
+            prepare_sandbox(out, env.spec.get_robot_spec()["camera"])
         env.trace = stack.enter_context((out / "trace/poses.jsonl").open("x", buffering=1))
         meta = dict(fixture=bool(test_url), agent=agent, task=args.task, model=args.model, effort=args.effort, config=CONFIG,
                     asset_symmetries=SYMMETRIES, trajectory="trace/trajectory.parquet",
