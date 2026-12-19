@@ -75,6 +75,7 @@ def extract(run):
         prev = b
     meta = inv["metadata"]
     return dict(source=run.name, task=inv["task"], gripper=meta["gripper"], hz=meta["physics_hz"],
+                enable_pcm=meta.get("contact_physics", {}).get("enable_pcm", True),
                 limit_ns=round(meta["time_limit_s"]*NS), h_origin_ns=start-zero,
                 finish=endings[0]["event"], latency_source="host_gap_proxy", tape=tape)
 

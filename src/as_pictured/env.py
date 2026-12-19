@@ -79,10 +79,20 @@ class AsPictured(OrganizeIt):
                    "the gripper fully, leave the arm still for at least one second and exit when done.")
 
     @staticmethod
-    def load(directory):
+    def load(directory, *, enable_pcm=False):
         start = json.loads((directory / "messy.json").read_text())
         assets = assets_for(directory, start["items"])
-        scene = create_scene(PHYSICS_HZ)
+        # PCM is a scene creation flag. Keep this choice local to AsPictured.
+        defaults = sapien.physx.get_scene_config()
+        config = sapien.physx.get_scene_config()
+        config.enable_pcm = enable_pcm
+        sapien.physx.set_scene_config(config)
+        try:
+            scene = create_scene(PHYSICS_HZ)
+        finally:
+            sapien.physx.set_scene_config(defaults)
+        if scene.physx_system.config.enable_pcm != enable_pcm:
+            raise RuntimeError("PhysX did not apply the requested PCM setting")
         table = start["table"]
         texture = directory.parents[1] / "assets/textures/table" / start["table_texture"]
         material = table_material(texture, table["length"], table["width"])
@@ -104,6 +114,7 @@ class AsPictured(OrganizeIt):
         self.last_report = None
         self.spec.metadata.update(time_limit_s=self.scorer.limit, pose_trace_version=2, host_timing=2,
                                   revalidate_static_frames=True, joint_names=[j.name for j in self.arm.active_joints])
+        self.spec.metadata["contact_physics"]["enable_pcm"] = self.scene.scene.physx_system.config.enable_pcm
         self.spec.metadata["contact_physics"]["base_support"] = dict(
             shape="two_squares_45deg", thickness_mm=2, side_mm=BASE_SIDE_MM)
 

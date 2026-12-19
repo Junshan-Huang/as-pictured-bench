@@ -21,7 +21,9 @@ class World:
         from simple_rua_envs.panda.physics import Physics, PHYSICS_HZ
         if plan["hz"] != PHYSICS_HZ:
             raise ValueError("Recorded physics rate differs from the installed Panda")
-        env = AsPictured.load(OrganizeItSource().task(plan["task"]).directory)
+        # Previously saved tapes used the SAPIEN default (PCM on).
+        env = AsPictured.load(OrganizeItSource().task(plan["task"]).directory,
+                              enable_pcm=plan.get("enable_pcm", True))
         self.physics = Physics(env, plan["gripper"], self, None, threading.Event())
         self.period = NS // PHYSICS_HZ
         self.camera, self.stream = camera, stream

@@ -43,6 +43,14 @@ class Replay(unittest.TestCase):
             r["h_end_ns"] *= 4
         self.assertEqual(replay(plan, Protocol(image_ns=0))[1], summary)
 
+    def test_replay_preserves_pcm_setting(self):
+        self.assertTrue(extract(self.root)["enable_pcm"])
+        path = self.root / "trace/invocation.json"
+        inv = json.loads(path.read_text())
+        inv["metadata"]["contact_physics"] = dict(enable_pcm=False)
+        path.write_text(json.dumps(inv))
+        self.assertFalse(extract(self.root)["enable_pcm"])
+
     def test_deadline(self):
         plan = extract(self.root)
         for limit in (500, 3050000000, 3105000000, 3115000000):

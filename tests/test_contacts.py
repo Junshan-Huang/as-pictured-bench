@@ -138,6 +138,7 @@ class DeskContacts(unittest.TestCase):
         arm = self.physics.arm
         system = self.physics.env.scene.physx_system
         self.assertFalse(system.config.enable_tgs)
+        self.assertFalse(system.config.enable_pcm)
         self.assertEqual(arm.solver_position_iterations, 255)
         self.assertAlmostEqual(system.timestep, .004)
         for body in [*arm.links, *system.rigid_dynamic_components]:

@@ -23,6 +23,10 @@ same task prompt, observations, robot tools, sandbox permissions and task clock.
   No grasp macros, no planner.
 - **Contact physics.** At 250 Hz, PhysX uses PGS with 255 position iterations
   on the Panda and a 2 mm contact offset per robot or movable object shape.
+  AsPictured disables persistent contact manifolds (PCM) at scene creation.
+  The recorded `metadata.contact_physics.enable_pcm` applies to both the
+  rendered scene and the physics worker. Official episodes predating this
+  field used PCM. Keep them separate from current results.
   During an arm move, a gravity-compensated wrist force of 50 N or more
   interrupts motion. The controller retraces the last 100 ms of measured
   arm joint positions once, without checking force during or after retreat.
