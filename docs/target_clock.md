@@ -12,7 +12,7 @@
 | AsPictured 的协议 | 从公共事件冻结决策序列和可替换的延迟，确定截止、反馈和终止语义 | 任何一个模型或 harness 的私有日志格式 |
 | Panda 回放 | 按指定时刻取规划快照、提交控制、推进物理、采样，检查动作结果 | 更改时序后还会得到相同的观测 |
 
-接入新 harness 时实现已有的 prepare 和 events，并在 SimpleRUA 的注册表登记。只有适配器需要了解原生字段。可选的 instrument(launch) 返回配置好采集的 Launch，submitted(event) 识别明确提交，model_requests(trace) 生成 ModelRequest，host_events(trace) 补充原生工具边界。默认都可以缺省。计时协议不按模型名或 CLI 名分支。旧版本的提交标记由原适配器从已有记录恢复。
+接入新 harness 时实现已有的 prepare 和 events，并在 SimpleRUA 的注册表登记。只有适配器需要了解原生字段。可选的 instrument(launch) 返回配置好采集的 Launch，submitted(event) 识别明确提交，model_requests(trace) 生成 ModelRequest，native_usage(trace) 提供独立的整轮用量回执，host_events(trace) 补充原生工具边界。默认都可以缺省。计时协议不按模型名或 CLI 名分支。旧版本的提交标记由原适配器从已有记录恢复。
 
 每个 ModelRequest 用 id 区分请求。start_ns 和 end_ns 表示有证据的请求区间。points 中的时间点使用主机单调纳秒，usage 保留适配器有依据的原生统计。只有输出收件时间时可只提供 receipt。请求级记录缺失时仍能运行工具、物理和相机时间轴。未知用量保持缺失。禁止把整轮 token 平摊给各次请求。
 
@@ -73,3 +73,10 @@ python scripts/timeline/export.py "$OUT"/*-scripted "$OUT/host" --speed 1
 `python scripts/timeline/audit_target.py RUN_A RUN_B --same` 会逐帧复算分数，核查因果关系与最终状态，并比较时间事件、物体姿态、关节、逐帧指标和交付的观测 PNG。多轨查看器按 H 播放，顶端 T 和左侧 S 对应已发布的画面。实验结果带 experimental 标记，单独存放，常规榜单会拒绝混入。
 
 当前闭环以串行工具调用为前提。真实 CLI 若在工具执行期间继续发起后台计算，桥接层无法单独还原这部分工作的依赖。固定时延可验证调度逻辑，实际 H 代理仍可能受主机竞争影响。多局共享推理服务的资源隔离和异步因果调度属于 R4。
+
+
+## 跨设备对照顺序
+
+1. 固定两端代码、依赖、资产、物理参数、相机、脚本和目标延迟。记录实际渲染设备、驱动和并发负载。每台机器先独立重复，再跨设备比较，最后加并发。使用上面的脚本入口和 --same，H 可以不同。
+2. 分别检查 T、采样和交付次序、物理状态、评分、观测。摘要不同就定位首个分歧，区分渲染差异和物理差异。相同型号双卡只覆盖同机换卡。异构设备和多机需另测。
+3. 固定脚本验证通过后，再对真实模型及本地推理做重复实验，分别报告原生耗时、[请求覆盖与用量](host_logging.md)和假设的目标延迟。固定延迟不会检验模型服务争用。只要时序变化影响观测或后续动作，就要重新闭环运行。

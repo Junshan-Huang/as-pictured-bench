@@ -131,7 +131,7 @@ def check(agent, source, out):
         shutil.copyfile(source/"obs"/f,out/"obs"/f)
     inv = json.loads((source/"trace/invocation.json").read_text())
     prepare_sandbox(out, inv["robot"].get("camera"))
-    spec = SimpleNamespace(tools=(*MOTIONS,"solve_ik"), goal=True, fps=30)
+    spec = SimpleNamespace(tools=(*MOTIONS,"solve_ik"), goal=True, fps=30, metadata={"host_timing": 2})
     events = []
     def log(event, **fields):
         events.append(dict(event=event, **fields))

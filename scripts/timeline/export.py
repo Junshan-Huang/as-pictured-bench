@@ -29,6 +29,21 @@ def reports(trace):
                 yield json.loads(line)
 
 
+def request_labels(trace):
+    path = trace / "model_requests.jsonl"
+    labels = {}
+    if path.is_file():
+        with path.open() as stream:
+            for row in map(json.loads, stream):
+                if row["start_ns"] is None:
+                    continue
+                usage = row["usage"]
+                label = f"#{len(labels)+1} 入{usage.get('input_tokens', '?')} 出{usage.get('output_tokens', '?')}"
+                # Older indices encoded the entire sampling span as model.request.
+                labels[row["id"]] = ("model.request" if "status" in row else "model.sampling", label)
+    return labels
+
+
 def timeline(run, path):
     table = pq.read_table(path)
     meta = table.schema.metadata
@@ -49,8 +64,13 @@ def timeline(run, path):
             frames.append([h, f["pts_us"], f["tick"], f["gap_mm"], f["source_frame"],
                            metrics["placed"], metrics["total"], metrics["mean_position_error_mm"],
                            metrics["mean_rotation_error_deg"]])
-    events = [[r[k] for k in ("start_ns", "end_ns", "kind", "name", "id", "tick", "frame",
-                              "step", "call", "outcome")] for r in table.to_pylist()]
+    labels = request_labels(run / "trace")
+    events = []
+    for r in table.to_pylist():
+        if r["kind"] == "model.request" and r["native_id"] in labels:
+            r["kind"], r["name"] = labels[r["native_id"]]
+        events.append([r[k] for k in ("start_ns", "end_ns", "kind", "name", "id", "tick", "frame",
+                                      "step", "call", "outcome")])
     duration = max(max(b if b is not None else a for a, b, *_ in events) / 1e9, frames[-1][0])
     return dict(events=events, frames=frames, duration=duration, model=inv["model"],
                 agent=inv["agent"], task=inv["task"], hz=inv["metadata"]["physics_hz"],

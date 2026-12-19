@@ -28,7 +28,7 @@
 
 在 `external/SimpleRUA/src/simple_rua/agents/` 中写一个 `Harness` 子类，实现 `name`、`prepare` 和 `events`。将它加入同目录 `__init__.py` 的 `HARNESSES`，SimpleRUA 和 AsPictured 就都能使用它。默认以注册名加 `--version` 查询版本，可覆盖 `version()`。
 
-通用接口定义位于 [base.py](https://github.com/ctbfl/SimpleRUA/blob/c02bacde03382b45e360ec0fb349a26519256be6/src/simple_rua/agents/base.py)
+通用接口定义位于 [base.py](https://github.com/ctbfl/SimpleRUA/blob/885fbf53ffb9ca8bda2da0ab821441867248b10d/src/simple_rua/agents/base.py)
 
 AsPictured 只在 [`src/as_pictured/agents/__init__.py`](../src/as_pictured/agents/__init__.py) 里配置本地 CLI 搜索路径、批跑默认模型和推理设置。没有默认配置的模型在批跑时显式指定。
 
@@ -36,4 +36,4 @@ AsPictured 只在 [`src/as_pictured/agents/__init__.py`](../src/as_pictured/agen
 
 ## 离线检查
 
-安装脚本使用 SimpleRUA `c02bacd`。运行 [README 中的离线测试](../README.md#test-a-cli-without-a-live-model)可以验证 OpenCode 2.6.3 的独立会话、图像和机器人权限。`fixture/vision` 仅向回环地址请求预设动作，结果不计入模型榜单。当前 OpenCode 适配器不读取个人登录和供应商密钥。
+安装脚本使用 SimpleRUA `885fbf5`。运行 [README 中的离线测试](../README.md#test-a-cli-without-a-live-model)可以验证 OpenCode 2.6.3 的独立会话、图像和机器人权限。`fixture/vision` 仅向回环地址请求预设动作，结果不计入模型榜单。当前 OpenCode 适配器不读取个人登录和供应商密钥。

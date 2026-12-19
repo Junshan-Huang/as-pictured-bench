@@ -7,6 +7,7 @@ import unittest
 import pyarrow.parquet as pq
 
 from as_pictured.host import export_host
+from scripts.timeline.export import request_labels
 
 
 class ContactTimeline(unittest.TestCase):
@@ -37,6 +38,24 @@ class ContactTimeline(unittest.TestCase):
         self.assertTrue(new.equals(legacy))
         self.assertEqual([(r["name"], r["start_ns"], r["end_ns"], r["frame"]) for r in new.to_pylist()
                           if r["kind"]=="contact"], [("L",33,160,1), ("LR",160,None,2)])
+
+    def test_request_and_outer_sampling_are_distinct(self):
+        with (self.trace / "poses.jsonl").open("w") as f:
+            for row in self.rows:
+                print(json.dumps(row), file=f)
+        request = dict(id="r", start_ns=115, end_ns=151, status="completed",
+                       points=dict(sampling_start=110, sampling_end=246),
+                       usage=dict(input_tokens=19, output_tokens=4))
+        legacy = dict(id="old", start_ns=101, end_ns=109, points={}, usage={})
+        with (self.trace / "model_requests.jsonl").open("w") as f:
+            for row in (legacy, request):
+                print(json.dumps(row), file=f)
+        self.assertEqual(request_labels(self.trace), {
+            "old": ("model.sampling", "#1 入? 出?"), "r": ("model.request", "#2 入19 出4")})
+        events = pq.read_table(export_host(self.run)).to_pylist()
+        self.assertEqual({r["kind"]: (r["start_ns"], r["end_ns"], r["outcome"])
+                          for r in events if r["native_id"] == "r"},
+                         {"model.request": (15, 51, "completed"), "model.sampling": (10, 146, None)})
 
     def test_mismatch(self):
         (self.trace / "poses.jsonl").write_text(json.dumps(self.rows[1]))

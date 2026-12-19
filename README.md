@@ -116,7 +116,7 @@ source .venv/bin/activate
 SIMPLE_RUA_GPU_TESTS=1 python -B -m unittest discover -s tests -v
 ```
 
-Fresh installs use [SimpleRUA c02bacd](https://github.com/ctbfl/SimpleRUA/tree/c02bacde03382b45e360ec0fb349a26519256be6). For an existing checkout, update `external/SimpleRUA` to this revision before running `scripts/setup_env.sh`. The setup scripts leave existing checkouts in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
+Fresh installs use [SimpleRUA 885fbf5](https://github.com/ctbfl/SimpleRUA/tree/885fbf53ffb9ca8bda2da0ab821441867248b10d). For an existing checkout, update `external/SimpleRUA` to this revision before running `scripts/setup_env.sh`. The setup scripts leave existing checkouts in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
 
 ### Check the simulator without model calls
 
@@ -138,6 +138,8 @@ scripts/run_suite.sh "$suite" codex gpt-6.3-astra high
 The optional suite arguments are `OUTPUT_DIR AGENT MODEL [EFFORT]`. Codex and Claude Code accept an explicit effort. Claude Code keeps its native setting when effort is omitted. Reusing an existing directory audits complete attempts and stops on incomplete runs or a mismatched entry. A suite contains `episodes.csv`, `objects.csv`, `scoring.json` and `summary.json`. Each attempt keeps camera views, original footage, a 2× replay, the launch configuration, the original final report and private evaluator traces.
 
 The standard 2× video shows the goal and feedback images above agent updates and tool calls. The full task instruction and evaluation timeline remain in `video/replay/index.json`.
+
+For [host timing and request audits](docs/host_logging.md), inspect `trace/host_events.parquet`, `trace/model_requests.jsonl` and `trace/model_usage.json`. Codex records each identifiable request and reconciles its token counts against native turn receipts. Missing evidence stays unknown. Run `python -m simple_rua.recording.requests RUN NEW_DIRECTORY` to audit a saved episode without modifying it.
 
 For [frame-by-frame analysis](docs/protocol.md#private-frame-data), open `trace/trajectory.parquet`. Each row combines the original camera frame number, object poses, seven arm joints, both finger positions, gripper gap, contact flags, TCP pose and evaluation. Replay and audit also accept earlier JSONL recordings.
 
