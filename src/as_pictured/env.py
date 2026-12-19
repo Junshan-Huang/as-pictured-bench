@@ -1,5 +1,6 @@
 """SimpleRUA Panda with private pose traces and a task deadline."""
 import json
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -59,13 +60,16 @@ class AsPictured(OrganizeIt):
         self.scorer = Scorer.from_task(directory, time_limit_s=time_limit_s, max_width=GRIPPERS[gripper])
         self.trace = None
         self.last_report = None
-        self.spec.metadata.update(time_limit_s=self.scorer.limit, pose_trace_version=2, host_timing=1,
-                                  joint_names=[j.name for j in self.arm.active_joints])
+        self.spec.metadata.update(time_limit_s=self.scorer.limit, pose_trace_version=2, host_timing=2,
+                                  revalidate_static_frames=True, joint_names=[j.name for j in self.arm.active_joints])
         self.spec.metadata["contact_physics"]["base_support"] = dict(
             shape="two_squares_45deg", thickness_mm=2, side_mm=BASE_SIDE_MM)
 
     def evaluate(self, sample, seconds):
         r = self.scorer.update(sample["poses"], sample, seconds)
+        times = sample.get("host")
+        if times is not None:
+            times["score_end_ns"] = time.monotonic_ns()
         self.last_report = r
         if self.trace is not None:
             # The public observation rounds joints and combines the two fingers.
@@ -75,7 +79,12 @@ class AsPictured(OrganizeIt):
             state = dict(sample["state"], joints=q[:7], finger_joints=q[7:])
             row = dict(tick=sample["tick"], seconds=seconds, step=sample["step"],
                        poses=sample["poses"], moving=sample["moving"], state=state)
-            self.trace.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")
+            line = json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n"
+            if times is not None:
+                times["pose_write_ns"] = time.monotonic_ns()
+            self.trace.write(line)
+            if times is not None:
+                times["pose_end_ns"] = time.monotonic_ns()
         return Evaluation(success=r.success, metrics=r.metrics, terminated=r.timed_out,
                           reason="Time limit" if r.timed_out else None)
 

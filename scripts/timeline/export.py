@@ -54,7 +54,7 @@ def timeline(run, path):
     duration = max(max(b if b is not None else a for a, b, *_ in events) / 1e9, frames[-1][0])
     return dict(events=events, frames=frames, duration=duration, model=inv["model"],
                 agent=inv["agent"], task=inv["task"], hz=inv["metadata"]["physics_hz"],
-                full=bool(inv["metadata"].get("host_timing")))
+                full=bool(inv["metadata"].get("host_timing")), target="target_profile" in inv["metadata"])
 
 
 def movie(run, dest, data, speed, fps, html, start, stop, window):

@@ -83,8 +83,21 @@ def run(args, *, test_url=None):
     print(out, flush=True)
     for name in ("work", "obs", "trace", "video"):
         (out / name).mkdir(mode=0o700)
+    profile_path = getattr(args, "target_profile", None)
     with stack:
-        env = make(args.task)
+        driver = None
+        if profile_path:
+            from simple_rua.recording.target import Camera
+            from simple_rua_envs.panda.target import Profile, TargetPanda
+            import tomllib
+
+            config = tomllib.loads(profile_path.read_text())
+            camera = Camera(**config.pop("camera"))
+            limit = config.pop("limit_s", None)
+            env = make(args.task, camera_hz=camera.hz, time_limit_s=limit)
+            driver = TargetPanda(env, Profile(camera=camera, **config))
+        else:
+            env = make(args.task)
         stack.callback(env.close)
         save_images(env.spec, out / "obs", ("goal",))
         prepare_sandbox(out, env.spec.get_robot_spec()["camera"])
@@ -93,13 +106,21 @@ def run(args, *, test_url=None):
                     asset_symmetries=SYMMETRIES, trajectory="trace/trajectory.parquet",
                     simple_rua=subprocess.check_output(["git", "-C", ROOT / "external/SimpleRUA",
                                                         "rev-parse", "HEAD"], text=True).strip())
+        if driver:
+            meta.update(experimental=True, target_profile=env.spec.metadata["target_profile"],
+                        time_limit_s=env.scorer.limit)
         harness = None
         if adapter:
             harness = adapter(out, args.model, args.effort, stack=stack, test_url=test_url, cli_path=cli_path())
             meta["version"] = harness.version()
         (out / "entry.json").write_text(json.dumps(meta, indent=2))
-        result = supervise(out, env, agent, "as_pictured.cli:probe" if agent == "scripted" else None,
-                           args.model, args.effort, stack, harness=harness)
+        policy = getattr(args, "policy", None)
+        if policy and agent != "scripted":
+            raise ValueError("Custom policies require --agent scripted")
+        if agent == "scripted" and not policy:
+            policy = "as_pictured.cli:probe"
+        result = supervise(out, env, agent, policy, args.model, args.effort, stack,
+                           harness=harness, driver=driver)
         if env.last_report is not None:
             (out / "final.json").write_text(json.dumps(asdict(env.last_report), indent=2))
     build(out, require_mp4=True, show_context=False)
@@ -114,6 +135,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", required=True)
     parser.add_argument("--agent", choices=("scripted", *HARNESSES), required=True)
+    parser.add_argument("--target-profile", type=Path, help="Opt into experimental serial T execution")
+    parser.add_argument("--policy", help="Scripted module:function")
     parser.add_argument("--model")
     parser.add_argument("--effort")
     parser.add_argument("--output", type=Path, default=ROOT / "output")

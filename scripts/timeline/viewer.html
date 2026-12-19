@@ -20,28 +20,39 @@ const bg='#0c111b', panel='#131d2c', grid='#29364a'
 const events=D.events.map(([a,b,k,n,id,t,f,s,c,o])=>({a:a/1e9,b:b===null?end:b/1e9,k,n,id,t,f,s,c,o,
     raw:[a,b]})).sort((l,r)=>l.a-r.a||l.id-r.id)
 const lanes=[
- ['会话',mint,'agent.session agent.launch runner.tail'],['原生工具',lilac,'cli.call'],['原生 MCP','#939efa','cli.mcp'],
- ['工具请求',blue,'tool'],['沙箱 / 校验',lilac,'shell validate'],['轨迹规划','#86d4fa','plan'],
+ ['会话',mint,'agent.session agent.launch agent.submitted runner.tail'],['模型采样',mint,'model.request'],
+ ['输出 / 就绪','#86d4fa','model.dispatch model.receipt model.created model.text model.arguments model.arguments_ready model.item_ready model.completed model.usage'],
+ ['原生工具',lilac,'cli.call'],['原生 MCP','#939efa','cli.mcp'],
+ ['T 完成时刻',mint,'target.decision target.dispatch target.validate target.plan target.grid target.motion target.camera target.image target.finish target.timeout target.ik target.shell'],
+ ['工具请求',blue,'tool'],['跨进程传输','#82d0ed','mcp.send command.send'],['控制请求',blue,'command'],['沙箱 / 校验',lilac,'shell validate'],['轨迹规划','#86d4fa','plan'],
  ['机械臂 / 夹爪',mint,'motion'],['路点 / 回撤',rose,'waypoint retreat'],['指尖接触','#ffd183','contact'],
- ['观测等待',lilac,'camera.wait'],['图像落盘','#e6affb','camera.png'],['相机阻塞',rose,'camera.pause'],
- ['物理步',blue,'physics'],['采样 / 传输','#82d0ed','sample transport'],['相机渲染',mint,'render'],
- ['评估 / 发布','#fbb87c','evaluate publish report'],['队列 / 编码',lilac,'encoder.wait encoder.queue encode'],
+ ['观测等待',lilac,'camera.wait camera.checked'],['图像落盘','#e6affb','camera.png camera.compress camera.write camera.ready'],['相机阻塞',rose,'camera.pause'],
+ ['等待 / 唤醒',dim,'clock.sleep clock.wake'],['获取锁',lilac,'clock.lock'],['物理步',blue,'physics'],['采样 / 传输','#82d0ed','sample transport'],['相机渲染',mint,'render'],
+ ['评估 / 发布','#fbb87c','evaluate score pose.pack pose.write score.return publish report'],['队列 / 编码',lilac,'encoder.wait encoder.queue encode'],
  ['采样至发布',mint,'camera.pipeline'],['消息 / 标记',dim,'message view']
 ]
-const labels={'runner.tail':'退出收尾','agent.session':'会话','agent.launch':'启动','camera.pause':'相机阻塞','camera.wait':'等待取帧',
+const labels={'target.decision':'决策','target.dispatch':'分发','target.plan':'规划','target.grid':'控制周期',
+ 'target.motion':'运动','target.camera':'取帧','target.image':'图像交付','target.timeout':'超时','target.finish':'结束',
+ 'target.validate':'校验','target.ik':'逆解','target.shell':'计算',
+ 'model.request':'模型请求','model.receipt':'收到输出','model.dispatch':'发起请求','model.created':'响应创建','model.text':'首段文本',
+ 'model.arguments':'首段参数','model.arguments_ready':'参数就绪','model.item_ready':'输出项完成','model.completed':'响应完成','model.usage':'用量',
+ 'mcp.send':'MCP 传输','command.send':'指令传输',command:'控制请求','camera.compress':'PNG 编码','camera.write':'写入图片','camera.ready':'图片就绪',
+ 'clock.sleep':'等周期','clock.wake':'唤醒延迟','clock.lock':'获取锁',score:'评分','pose.pack':'姿态打包','pose.write':'姿态写入','score.return':'评分返回',
+ 'runner.tail':'退出收尾','agent.session':'会话','agent.launch':'启动','agent.submitted':'提交','camera.pause':'相机阻塞','camera.wait':'等待取帧','camera.checked':'静态复核',
  'camera.png':'保存图像','cli.call':'CLI','cli.mcp':'MCP',tool:'请求',motion:'执行',plan:'规划',contact:'接触',
  waypoint:'路点',retreat:'回撤',message:'消息',view:'查看',shell:'沙箱',validate:'校验',physics:'物理步',
  sample:'采样',transport:'传输',render:'渲染',evaluate:'评分',publish:'发布',report:'记分写入',
  'encoder.queue':'编码排队','encoder.wait':'编码阻塞',encode:'编码','camera.pipeline':'采样至发布'}
 const names={move_xyzyaw:'移动',move_j:'关节运动',gripper:'夹爪',observe:'拍照',observe_goal:'目标图',
  solve_ik:'逆运动学',run:'沙箱',view_image:'读图',L:'左指',R:'右指',LR:'双指',exec:'exec',sleep:'sleep'}
-const tiny='physics sample transport render evaluate publish report encoder.queue encoder.wait encode camera.pipeline'.split(' ')
+const tiny='clock.sleep clock.wake clock.lock physics sample transport render evaluate score pose.pack pose.write score.return publish report encoder.queue encoder.wait encode camera.pipeline'.split(' ')
 const details=events.filter(e=>!tiny.includes(e.k)&&!['agent.session','cli.mcp','cli.call'].includes(e.k))
 const byFrame=D.frames.map(()=>[])
+const lookup=new Map(lanes.flatMap(l=>l[2].split(' ').map(k=>[k,l])))
 for(const e of events) {
- const lane=lanes.find(l=>l[2].split(' ').includes(e.k))||lanes.at(-1)
+ const lane=lookup.get(e.k)||lanes.at(-1)
  e.color=lane[1]; (lane[3]??=[]).push(e)
- if(e.f!=null && tiny.includes(e.k)) byFrame[e.f].push(e)
+ if(e.f!=null && !e.k.startsWith('clock.') && tiny.includes(e.k)) byFrame[e.f].push(e)
  let name=names[e.n]||e.n||''
  if(e.k.startsWith('camera.')) name=e.c?'#'+e.c:''
  if(e.k==='waypoint') name='#'+e.s+'  /  '+e.n
@@ -108,9 +119,10 @@ function micro(index) {
    const x=1504+100*i
    box(x,184,1,295,grid);num(ms(i*100/scale),x+20,161,16,dim)
  }
- const rows=['sample','transport','render','evaluate','publish','report','encoder.wait','encoder.queue','encode']
+ const evaluation=batch.some(e=>e.k==='score')?['score','pose.pack','pose.write','score.return']:['evaluate']
+ const rows=['sample','transport','render',...evaluation,'publish','report','encoder.wait','encoder.queue','encode']
  rows.forEach((k,i)=>{
-   const e=batch.find(e=>e.k===k),y=199+33*i
+   const e=batch.find(e=>e.k===k),y=199+Math.floor(299/rows.length)*i
    text(labels[k],1394,y,18,e?white:dim)
    if(!e){num(k==='render'?'复用':'—',1868,y,17,dim);return}
    const x=1504+(e.a-first)*scale,w=Math.max(1.5,(e.b-e.a)*scale)
@@ -138,7 +150,7 @@ function timeline(h) {
  shown.forEach(([label,color,,sequence],i)=>{
    const y=y0+height*i+height/2
    box(45,y-height/2,1838,1,grid)
-   box(52,y-8,5,16,color,2);text(label,71,y,19,white,true)
+   box(52,y-7,5,14,color,2);text(label,71,y,Math.min(19,height-2),white,true)
    for(const e of sequence) {
      if(x(e.b)<x0) continue
      if(x(e.a)>x1) break
@@ -148,7 +160,7 @@ function timeline(h) {
        g.save();g.translate(left,y);g.rotate(Math.PI/4);box(-6,-6,12,12,color,1);g.restore()
      } else {
        box(left,y-height/2+4,Math.max(1.4,w-1),height-8,color+(on?'eb':'88'),4)
-       if(w>72) text(e.label,left+9,y,17,bg,true,'left',false,Math.min(300,w-18))
+       if(w>72) text(e.label,left+9,y,Math.min(17,height-6),bg,true,'left',false,Math.min(300,w-18))
      }
      if(pinned===e) box(left,y+height/2-4,w,3,white)
      hits.push([left-2,y-height/2,w+4,height,e])
@@ -167,7 +179,8 @@ function draw(h,i,speed) {
  text('AsPictured',80,41,30,white,true)
  text('主机时间线',272,42,24,dim)
  text(D.task+'   /   '+(D.model||'脚本控制')+'  ·  '+D.agent,531,42,23,white,true)
- text(full?'物理步已记录':'原生 CLI 记录',1220,42,21,dim)
+ if(D.target&&i>=0) num('T  '+fmt(D.frames[i][1]/1e6)+' s',1360,42,26,mint)
+ else text(full?'物理步已记录':'原生 CLI 记录',1220,42,21,dim)
  num(speed+'×',1488,42,24,mint)
  box(1520,13,370,57,'#30281e',12)
  num('H  '+fmt(h)+' s',1859,41,34,amber)
@@ -178,7 +191,7 @@ function draw(h,i,speed) {
    box(76,98,208,34,'#09121dee',7)
    text('F'+i+'  ·  '+(i===source?'新画面':'复用 F'+source),86,115,18,white,true,'left',false,186)
    box(303,98,287,34,'#09121de8',7)
-   text('原评分  '+placed+'/'+total+'   '+mm.toFixed(1)+' mm   '+deg.toFixed(1)+'°',315,115,17,mint,true,'left',false,261)
+   text((D.target?'进度  ':'原评分  ')+placed+'/'+total+'   '+mm.toFixed(1)+' mm   '+deg.toFixed(1)+'°',315,115,17,mint,true,'left',false,261)
    box(45,490,576,39,'#09121de8',7)
    text('S  '+fmt(tick/D.hz)+' s',59,510,21,mint,true)
    num('tick '+tick,384,510,19,white)

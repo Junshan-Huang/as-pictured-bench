@@ -41,7 +41,7 @@ AsPictured 在环境元数据中开启 host_timing。物理进程把每步的两
 
 ## 运行与查询
 
-本地 dev/time 需要配套的 SimpleRUA 7659d4a 或包含该接口的后续提交。两者在合入前共同测试。正式安装的基线仍由主线管理。下面命令在项目根目录激活虚拟环境后运行。RUN 指向已有的一局，OUT 指向本次离线分析目录。
+本地 dev/time 需要配套的 SimpleRUA 54e3c10 或包含该接口的后续提交。两者在合入前共同测试。正式安装的基线仍由主线管理。下面命令在项目根目录激活虚拟环境后运行。RUN 指向已有的一局，OUT 指向本次离线分析目录。
 
 ```bash
 OUT="$PWD/output/$(date +%y%m%d-%H%M%S)-timeline"
@@ -61,6 +61,20 @@ python scripts/timeline/export.py "$RUN" "$OUT/full" --speed 0.4
 python scripts/timeline/export.py "$RUN" "$OUT/detail" --start 5.74 --stop 5.88 --window 0.08 --speed 0.01
 ```
 
-## 下一轮测量
+## 第二版记录与适配器边界
 
-优先让支持原生请求边界的 harness 记录发送、首个输出、输出完成和工具参数就绪，显式关联请求与返回。再补 CPU、GPU 排队、资源隔离与记录开销的对照。若按新的 T 调整了动作生效顺序，需要推进物理并重新验证后续观测。这里的相机回看只展示已经发生的那一局。
+host_timing 设为 2 时增加下列证据。旧索引继续可读。
+
+| 事件 | 解释 |
+|---|---|
+| agent.submitted、agent.reaped | 适配器确认收到最终提交，或进程被回收。提交记录不强行终止在线运行 |
+| model.request、model.* | 适配器可选的请求区间和稀疏时间点。trace/model_requests.jsonl 保存统一结构。空文件表示无可用证据 |
+| mcp.send、command.send、command | MCP 客户端 PID 和 RPC ID 对应桥接 call，批量动作共享 call，各有自己的 step。命令区间包含执行等待，不能与 motion 相加 |
+| clock.sleep、clock.wake、clock.lock | 等待周期、超出预定等待的返回开销、获取锁。它们包含函数开销，不能全部解释成调度或争锁 |
+| score、pose.pack、pose.write、score.return | 评分、整理和序列化、写入、返回。写入区间止于 Python 写调用返回，不证明数据已持久化到设备 |
+| camera.compress、camera.write、camera.ready | PNG 编码、写文件及关闭、文件可读。此时模型可能还没收到图片 |
+| camera.checked | 环境显式允许复核静态画面时，记录复核 tick。返回的 RGB 和状态仍属于原 sampled_tick。动作反馈的最小 tick 约束仍检查原图 |
+
+Codex 适配器使用会话专属的回环 OTLP 接收器。仅保留白名单内的标识、计时和计数，通过同批次的墙钟与单调钟读数近似映射到 H。无 ID 的时间点只匹配唯一覆盖它的请求。接收端时钟误差和系统时钟跳变会限制精度。CLI 的采样区间可能包含其他工作。Claude Code 适配器按原生 request_id 合并输出块，记录首个输出收件时间和可用计数。不能据此推断请求起点。其余适配器可沿用公共进程、工具和物理事件。
+
+目标协议和复核命令见 [目标时钟](target_clock.md)。下一步是标定设备代价、测量采集开销，并在新观测下验证闭环执行。

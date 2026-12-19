@@ -46,6 +46,8 @@ def review_agent_errors(run, agent, result, last, events):
 
 def audit(run, *, objects=None, rescore_dir=None):
     meta = read(run / "entry.json")
+    if meta.get("experimental"):
+        raise ValueError(f"Experimental target clock runs require a separate protocol: {run}")
     if meta.get("fixture"):
         raise ValueError(f"Fixture excluded from scoring: {run}")
     result = read(run / "result.json")

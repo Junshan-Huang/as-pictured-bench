@@ -1,0 +1,11 @@
+# Deterministic device fixture for tests, in nanoseconds. Not calibrated.
+decision_ns = 200000000
+shell_ns = 100000000
+plan_ns = 8000000
+tool_ns = 1000000
+image_ns = 31058525
+
+[camera]
+hz = 30
+latency_ns = 10000000
+max_age_ns = 100000000
