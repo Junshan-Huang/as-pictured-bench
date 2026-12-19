@@ -9,8 +9,31 @@ from unittest.mock import patch
 import numpy as np
 
 
-@unittest.skipUnless(os.environ.get("SIMPLE_RUA_GPU_TESTS") == "1", "requires SAPIEN and pilot assets")
+@unittest.skipUnless(os.environ.get("SIMPLE_RUA_GPU_TESTS") == "1", "requires SAPIEN and OrganizeIt assets")
 class AssetBases(unittest.TestCase):
+    def test_urdf_visual_and_collision_scale(self):
+        import sapien
+        from as_pictured.env import spawn
+        from as_pictured.sources.organizeit import OrganizeItSource, assets_for
+        from simple_rua_envs.panda.scene import create_scene
+
+        scene = create_scene(250)
+        for task, key, size_mm in [
+            ("oi_0807", "robotwin:urdf:tape:003", [94, 94, 14]),
+            ("oi_0160", "robotwin:urdf:plate:007", [158, 158, 16]),
+        ]:
+            with self.subTest(asset=key):
+                directory = OrganizeItSource().task(task).directory
+                asset = assets_for(directory, [{"asset_id": key}])[key]
+                obj = spawn(scene, directory, asset, key)
+                body = obj.entity.find_component_by_type(sapien.physx.PhysxRigidDynamicComponent)
+                render = obj.entity.find_component_by_type(sapien.render.RenderBodyComponent)
+                self.assertAlmostEqual(body.mass, asset["physics"]["mass"])
+                self.assertGreater(len(body.collision_shapes), 1)
+                for component in (body, render):
+                    low, high = component.compute_global_aabb_tight()
+                    np.testing.assert_allclose((high - low) * 1000, size_mm, atol=2)
+
     def test_base_handles_small_tilt_without_preventing_tipover(self):
         import sapien
         from as_pictured.env import add_base
@@ -20,7 +43,7 @@ class AssetBases(unittest.TestCase):
         from simple_rua_envs.panda.scene import create_scene, create_table
 
         checked = set()
-        for task in OrganizeItSource().tasks("organizeit_pilot3"):
+        for task in OrganizeItSource().tasks("organizeit_candidate8"):
             src = json.loads((task.directory / "messy.json").read_text())
             scene = create_scene(PHYSICS_HZ)
             create_table(scene, **src["table"])

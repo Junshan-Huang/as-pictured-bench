@@ -33,6 +33,10 @@ same task prompt, observations, robot tools, sandbox permissions and task clock.
   later waypoints and pending actions in that batch. Only force triggers retreat.
   `trace/invocation.json` records the solver settings under `metadata.contact_physics`.
   Report runs with different contact settings separately.
+- **Rigid URDF assets.** Read visual mesh transforms and units from the URDF.
+  Use its collision meshes when the asset record references the same file.
+  A separate dataset collision mesh takes precedence and uses the asset scale.
+  Reject missing visual or collision geometry before launching the agent.
 - **Round bases.** The asset IDs under `base_side_mm` in
   `configs/organizeit_assets.toml` get two 2 mm thick collision boxes,
   rotated 45° apart and flush with the lowest point of the original hull

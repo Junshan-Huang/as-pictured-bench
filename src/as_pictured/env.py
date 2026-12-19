@@ -6,13 +6,55 @@ from types import SimpleNamespace
 import numpy as np
 import sapien
 from simple_rua.environment import Evaluation
-from simple_rua_envs.organize_it import OrganizeIt, spawn, table_material
+from simple_rua_envs.organize_it import OrganizeIt, spawn as spawn_mesh, table_material
 from simple_rua_envs.panda.robot import CAMERA_HZ, DEFAULT_GRIPPER, GRIPPERS, PHYSICS_HZ
-from simple_rua_envs.panda.scene import create_scene, create_table
+from simple_rua_envs.panda.scene import SceneObject, create_scene, create_table
 
 from .calibration import add_calibration
 from .scoring import Scorer
 from .sources.organizeit import BASE_SIDE_MM, OrganizeItSource, assets_for
+
+
+def spawn(scene, directory, asset, slot):
+    """Resolve single-body URDFs and respect OrganizeIt's separate collision overrides."""
+    visual, collision = asset["visual"], asset["collision"]
+    if visual.suffix != ".urdf":
+        obj = spawn_mesh(scene, directory, asset, slot)
+    else:
+        scale, phys = asset["scale"], asset["physics"]
+        if len(set(scale)) != 1:
+            raise ValueError(f"Expected uniform URDF scale for {visual}")
+        loader = scene.create_urdf_loader()
+        loader.scale = scale[0]
+        loader.fix_root_link = False
+        loader.load_multiple_collisions_from_file = True
+        articulations, actors, _ = loader.parse(str(visual))
+        if articulations or len(actors) != 1:
+            raise ValueError(f"Expected one rigid body in {visual}")
+        builder = actors[0]
+        builder._auto_inertial = True  # Recompute from the actual collision geometry.
+        builder.set_physx_body_type("dynamic")
+        material = sapien.physx.PhysxMaterial(phys["friction"], phys["friction"], phys["restitution"])
+        if collision == visual:
+            for record in builder.collision_records:
+                record.material = material
+        else:
+            builder.collision_records.clear()
+            builder.add_multiple_convex_collisions_from_file(filename=str(collision), scale=scale, material=material)
+        entity = builder.build(name=slot)
+        body = entity.find_component_by_type(sapien.physx.PhysxRigidDynamicComponent)
+        inertia = body.inertia.astype(float) * (phys["mass"] / body.mass)
+        body.set_mass(phys["mass"])
+        body.set_inertia(inertia)
+        body.set_max_depenetration_velocity(.5)
+        stable = np.eye(4)
+        stable[:3, :3] = asset["stable_rotation"]
+        obj = SceneObject(entity, sapien.Pose(stable))
+    body = obj.entity.find_component_by_type(sapien.physx.PhysxRigidDynamicComponent)
+    render = obj.entity.find_component_by_type(sapien.render.RenderBodyComponent)
+    if not body.collision_shapes or render is None or not render.render_shapes:
+        raise ValueError(f"Missing collision or visual shapes for {slot} ({visual}, {collision})")
+    return obj
 
 
 def add_base(obj, side_mm):
