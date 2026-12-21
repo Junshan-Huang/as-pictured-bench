@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 mkdir -p external data/raw logs
 simple_rua_rev=158c013da36b5c52d252c45380495f6b0e91d845
 if [ ! -d external/SimpleRUA ]; then
-  git clone --no-checkout https://github.com/ctbfl/SimpleRUA external/SimpleRUA
+  git clone --no-checkout https://github.com/Junshan-Huang/SimpleRUA external/SimpleRUA
   git -C external/SimpleRUA checkout --detach "$simple_rua_rev"
 fi
 [ -d external/OrganizeIt ] || git clone https://github.com/ru-arcl/OrganizeIt external/OrganizeIt

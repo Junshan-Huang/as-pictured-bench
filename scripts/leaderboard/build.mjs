@@ -4,8 +4,8 @@ import { render } from './chart.mjs'
 
 const root = new URL('../../', import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
-const tasks = read('splits/organizeit_pilot3.txt').trim().split(/\s+/)
-const rows = rank(read('docs/organizeit-pilot.csv'), tasks)
+const tasks = read('splits/organizeit_candidate8.txt').trim().split(/\s+/)
+const rows = rank(read('docs/organizeit-8.csv'), tasks)
 const readme = updateReadme(read('README.md'), rows)
 
 // Finish validation and both renders before touching any published file.

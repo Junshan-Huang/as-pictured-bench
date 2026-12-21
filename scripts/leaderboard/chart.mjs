@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
-import { escape } from './ranking.mjs'
+import { duration, escape } from './ranking.mjs'
 
 const asset = (name) => readFileSync(new URL(import.meta.resolve(name)))
 const ink = '#212c46',
   secondary = '#58667a',
   muted = '#758195'
-const colors = ['#62dfb3', '#7dc5ff', '#ff997c', '#aaa2fb', '#ffcd62', '#fb93c1', '#8fa1ff']
+const colors = ['#62dfb3', '#7dc5ff', '#ff997c', '#aaa2fb', '#ffcd62', '#fb93c1', '#8fa1ff', '#6bd9de', '#f5ac66']
 const stroke = (w = 2.5) => `stroke="${ink}" stroke-linecap="round" stroke-linejoin="round" stroke-width="${w}"`
 const txt = (x, y, t, size = 20, weight = 800, fill = ink, align = 'start', style = '') =>
   `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${align}" style="${style}">${t}</text>`
@@ -101,61 +101,74 @@ function bar(x, y, w, h, value, i) {
   return body
 }
 
+const target =
+  dot(0, 0, 10.5, '#ff997c', stroke(1.8)) + dot(0, 0, 6.3, '#fffaf2', stroke(1.4)) +
+  dot(0, 0, 2.7, ink) + path('M1 -1L10 -10', 'none', stroke(2)) +
+  path('M6 -6V-10L11 -14V-10H15L11 -6Z', '#71dfb9', stroke(1.5))
+const bolt = path('M1 -12L-10 2H-2L-4 12L10 -3H2L6 -12Z', gold, stroke(2))
+const clock =
+  rect(-3.5, -13.5, 7, 3.5, 1, '#7dc5ff', stroke(1.8)) +
+  dot(0, 1, 10.5, '#7dc5ff', stroke(1.9)) + dot(0, 1, 7.2, '#fffaf2') +
+  path('M0 -4V1L4 3', 'none', stroke(2))
+
+const metrics = [
+  { name: 'Final Match', icon: target, format: (r) => r.finalMatch.toFixed(2) },
+  { name: 'Efficiency', icon: bolt, format: (r) => r.efficiencyScore.toFixed(2) },
+  { name: 'Total Time', icon: clock, format: (r) => duration(r.seconds) },
+]
+const numberStyle = 'font-variant-numeric:tabular-nums;letter-spacing:-.4px'
+
 function draw(rows, sceneCount, mobile) {
-  const w = mobile ? 510 : 1120
-  const x = mobile ? 31 : 410,
-    end = mobile ? w - 31 : w - 146,
-    y = mobile ? 131 : 149,
-    step = mobile ? 113 : 82
-  const h = (mobile ? 118 : 130) + rows.length * step
+  const w = mobile ? 510 : 1440
+  const x = mobile ? 31 : 406,
+    end = mobile ? w - 31 : 850,
+    y = mobile ? 131 : 186,
+    step = mobile ? 160 : 80
+  const h = (mobile ? 106 : 169) + rows.length * step
+  const metricX = mobile ? [98, 254, 409] : [1060, 1208, 1350]
   let art = rect(4, 7, w - 8, h - 9, 28, ink) + rect(4, 3, w - 8, h - 10, 28, '#fffcf4', stroke(3))
   art += group(mobile ? 50 : 59, mobile ? 47 : 51, camera, mobile ? 0.78 : 0.93, -9)
-  art += txt(
-    mobile ? 82 : 105,
-    mobile ? 56 : 63,
-    mobile ? 'APS' : 'As Pictured Score',
-    mobile ? 30 : 36,
-    900,
-    ink,
-    'start',
-    'letter-spacing:-1px',
-  )
+  art += txt(mobile ? 82 : 105, mobile ? 56 : 63, mobile ? 'APS' : 'As Pictured Score',
+             mobile ? 30 : 36, 900, ink, 'start', 'letter-spacing:-1px')
   if (!mobile) art += txt(413, 63, '(APS)', 26, 900, secondary)
-  art += txt(
-    w - (mobile ? 31 : 41),
-    mobile ? 53 : 59,
-    `OrganizeIt  ·  ${sceneCount} scene${sceneCount === 1 ? '' : 's'}`,
-    mobile ? 19 : 22,
-    800,
-    secondary,
-    'end',
-  )
-  art += path(
-    `M${mobile ? 29 : 37} ${mobile ? 82 : 94} H${w - (mobile ? 29 : 37)}`,
-    'none',
-    'stroke="#c5c5bb" stroke-dasharray="5 8" stroke-linecap="round" stroke-width="2"',
-  )
-  for (let i = 0; i < 5; i++) {
-    const pos = x + ((end - x) * i) / 4
-    if (!mobile)
-      art += path(`M${pos} 119V${h - 41}`, 'none', 'stroke="#cbd0ce" stroke-width="1.7" stroke-dasharray="4 6"')
-    art += txt(pos, h - (mobile ? 21 : 20), i * 25, mobile ? 14 : 16, 800, secondary, 'middle')
+  art += txt(w - (mobile ? 31 : 41), mobile ? 53 : 59,
+             `OrganizeIt  ·  ${sceneCount} scene${sceneCount === 1 ? '' : 's'}`,
+             mobile ? 19 : 23, 800, secondary, 'end')
+  const dashed = (d) => path(d, 'none', 'stroke="#c5c5bb" stroke-dasharray="5 8" stroke-linecap="round" stroke-width="2"')
+  art += dashed(mobile ? 'M29 82H481' : 'M37 91H1403')
+  function headings(y0) {
+    return metrics.map(({ name, icon }, i) => {
+      const cx = metricX[i]
+      return group(cx - (mobile ? [53, 47, 50] : [61, 52, 56])[i], y0 - 7, icon, mobile ? .77 : .9) +
+        txt(cx + 13, y0, name, mobile ? 16.5 : 19, 900, secondary, 'middle')
+    }).join('')
+  }
+  if (!mobile) {
+    art += txt(112, 130, 'Model + Harness', 20, 900, secondary)
+    art += txt(913, 130, 'APS', 21, 900, ink, 'middle')
+    art += headings(130)
+    art += dashed(`M980 113V${h - 40}`)
+    for (let i = 0; i < 5; i++) {
+      const pos = x + ((end - x) * i) / 4
+      art += path(`M${pos} 148V${h - 41}`, 'none', 'stroke="#cbd0ce" stroke-width="1.7" stroke-dasharray="4 6"')
+      art += txt(pos, 129, i * 25, 16, 800, secondary, 'middle')
+    }
   }
   rows.forEach((row, i) => {
     const y0 = y + step * i
     art += emblem(row, mobile ? 56 : 64, y0, i === 0, mobile)
     art += `<g class="entry">${label(row, mobile ? 94 : 112, y0 - 3, mobile)}</g>`
-    art += bar(x, mobile ? y0 + 44 : y0, end - x, mobile ? 23 : 36, +row.score.toFixed(2), i)
-    art += txt(
-      w - (mobile ? 30 : 39),
-      y0 + 10,
-      row.score.toFixed(2),
-      mobile ? 27 : 31,
-      900,
-      ink,
-      'end',
-      'font-variant-numeric:tabular-nums;letter-spacing:-.6px',
-    )
+    art += bar(x, mobile ? y0 + 43 : y0, end - x, mobile ? 22 : 36, row.score, i)
+    art += txt(mobile ? w - 30 : 913, y0 + 10, row.score.toFixed(2), mobile ? 27 : 31, 900, ink,
+               mobile ? 'end' : 'middle', numberStyle)
+    if (mobile) {
+      art += headings(y0 + 79)
+      if (i < rows.length - 1) art += dashed(`M30 ${y0 + 119}H480`)
+    }
+    metrics.forEach(({ format }, j) => {
+      art += txt(metricX[j], y0 + (mobile ? 103 : 9), format(row),
+                 mobile ? 21 : 25, 800, ink, 'middle', numberStyle)
+    })
   })
   return {
     w,
@@ -198,7 +211,7 @@ export async function render(rows, sceneCount) {
           }
         }
       })
-      const name = mobile ? 'pilot-mobile.png' : 'pilot.png'
+      const name = mobile ? 'organizeit-mobile.png' : 'organizeit.png'
       images.set(name, await page.screenshot({ omitBackground: true }))
       await page.close()
     }
