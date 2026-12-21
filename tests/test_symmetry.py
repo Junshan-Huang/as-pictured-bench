@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from as_pictured.scoring import Scorer
+from as_pictured.scoring import Scorer, match_scores
 from as_pictured.sources.organizeit import SYMMETRIES
 from as_pictured.symmetry import Symmetry
 
@@ -87,7 +87,9 @@ class TestSymmetry(unittest.TestCase):
         start = {k: self.poses(rotate("z", 180))["p"] for k in ("p", "p2")}
         final = dict(p=self.poses(rotate("y", -170), .14)["p"], p2=self.poses(rotate("y", 90))["p"])
         self.assertEqual(s.compare(final)["p"]["target"], "p2")
-        self.assertAlmostEqual(s.aps(start, final), 100)
+        scores = match_scores([0, 1], [s.layout_quality(start), s.layout_quality(final)], 2)
+        self.assertAlmostEqual(scores["final_match"], 100)
+        self.assertAlmostEqual(scores["aps"], 75)
         frame = dict(moving=False, state=dict(width=.14, left_contact=False, right_contact=False))
         self.assertFalse(s.update(final, frame, 1.).success)
         self.assertTrue(s.update(final, frame, 2.).success)

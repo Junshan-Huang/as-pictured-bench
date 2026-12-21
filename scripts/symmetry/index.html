@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>对称性标注 · As Pictured</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.min.js"}}</script>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" width="34" height="34"><rect width="36" height="36" rx="10" fill="#5546df"/><g stroke="white" stroke-width="1.8" stroke-linejoin="round" fill="none"><path d="m18 6 11 6v12l-11 6-11-6V12Z"/><path d="M7 12l11 6 11-6M18 18v12M12.5 9 23.5 15"/></g></svg>As Pictured <span>对称性标注</span></div>
+  <div class="progress"><div id="track"></div><span id="count"></span></div>
+  <div class="row"><a href="/annotations.json" download id="backup">下载进度</a><button id="export" title="全部确认后可导出 TOML" disabled>导出规则 ↓</button></div>
+</header>
+<main>
+  <aside id="inventory">
+    <div class="filters">
+      <div class="row spread"><strong>资产列表</strong><select id="scene" aria-label="筛选场景"><option value="">全部场景</option></select></div>
+      <input type="search" id="search" placeholder="搜索名称、ID 或场景" aria-label="搜索资产">
+      <div id="tabs" class="seg"><button data-filter="all" class="active">全部</button><button data-filter="todo">待确认</button><button data-filter="later">稍后</button><button data-filter="confirmed">已确认</button></div>
+    </div>
+    <nav id="assets"></nav>
+    <div id="inventoryFoot"></div>
+  </aside>
+  <section id="studio">
+    <div class="row spread title">
+      <div class="name"><div class="row"><h1 id="title">载入资产…</h1><span id="status" class="tag"></span></div><div class="mono" id="key"></div></div>
+      <div class="row"><button id="prev" title="上一件 ←" aria-label="上一件">‹</button><span id="index" class="mono"></span><button id="next" title="下一件 →" aria-label="下一件">›</button></div>
+    </div>
+    <div class="card" id="viewer">
+      <div class="toolbar row spread">
+        <div class="seg" id="camera"><button data-angle="auto" class="active">斜视</button><button data-angle="top">俯视</button><button data-angle="front">正视</button><button data-angle="side">侧视</button></div>
+        <div class="row"><button id="blink" title="按住空格在右侧查看原始朝向">按住对照</button><button id="reset" title="重置视角和缩放">复位 ↺</button></div>
+      </div>
+      <div id="viewport">
+        <canvas id="canvas"></canvas>
+        <div class="divider"></div>
+        <div class="caption left">原始朝向</div><div class="caption right" id="candidate">旋转预览</div>
+        <svg id="compass" viewBox="0 0 96 96"></svg>
+        <div id="loading">正在载入三维模型…</div>
+      </div>
+      <div class="hint">拖动同步旋转视角　·　滚轮缩放　·　按住空格对照</div>
+    </div>
+    <div class="card control">
+      <div class="row spread">
+        <div class="row"><b>试转</b><div id="axes" class="seg"><button data-axis="x">X</button><button data-axis="y">Y</button><button data-axis="z">Z</button></div></div>
+        <div id="result" aria-live="polite"></div>
+      </div>
+      <div class="row slider"><button id="play" title="连续试转" aria-label="连续试转">▶</button><input type="range" min="0" max="360" value="180" id="degrees" aria-label="试转角度"><output id="degree"></output></div>
+      <div class="row spread"><div class="row" id="quick"></div><small id="size"></small></div>
+    </div>
+  </section>
+  <aside id="review">
+    <div id="fields">
+      <div class="section-title row spread"><strong>场景目标图</strong><button id="sceneTag" title="切换目标图中的实例"></button></div>
+      <button class="photo" id="photo" title="放大原始目标图"><img id="goal" alt="原始目标图"><span class="enlarge">⤢</span></button>
+      <div class="section-title row spread"><strong>对称规则</strong><button class="link" id="restore">恢复初始规则</button></div>
+      <div id="initial"></div>
+      <div id="matrix"></div>
+      <div class="row spread"><button class="link" id="strict">无对称性</button><button class="link" id="more">更多角度 ＋</button></div>
+      <div id="verdict"></div>
+      <label id="full" hidden><input type="checkbox" id="accept"> 我确认该资产的所有朝向都等价</label>
+      <textarea rows="2" maxlength="500" id="note" placeholder="备注（选填），例如只允许沿笔身滚动" aria-label="备注"></textarea>
+    </div>
+    <div id="actions"><div id="saveStatus" role="status"></div>
+      <div class="row"><button id="later" title="保存到稍后列表，快捷键 S">稍后再看</button><button class="primary" id="confirm">确认并下一件　↵</button></div>
+    </div>
+  </aside>
+</main>
+<dialog id="detail"><div class="row spread"><b id="detailName"></b><button id="close">关闭 ✕</button></div><div id="large" class="photo"><img alt="放大目标图"></div></dialog>
+<dialog id="finish"><h2>全部资产已确认</h2><p>规则已保存在服务器。可导出 TOML 供离线重算。</p><div class="row"><button id="back">继续检查</button><a class="primary" download href="/orientations.toml">下载规则</a></div></dialog>
+<div id="fatal" hidden></div>
+<script type="module" src="/app.js"></script>
+</html>

@@ -16,6 +16,24 @@ from .symmetry import Symmetry
 CONFIG = tomllib.loads((ROOT / "configs/benchmark.toml").read_text())
 
 
+def match_scores(seconds, qualities, limit):
+    """Score a complete episode from task timestamps and frame qualities in [0, 1]."""
+    t = np.asarray(seconds, dtype=float)
+    q = np.asarray(qualities, dtype=float)
+    if (t.ndim != 1 or not t.size or q.shape != t.shape or t[0] != 0 or
+            not np.isfinite(t).all() or np.any(np.diff(t) <= 0) or
+            not np.isfinite(limit) or limit <= 0 or (len(t) > 1 and t[-2] >= limit)):
+        raise ValueError("Expected a trajectory from zero through exit or the first deadline sample")
+    if not np.all((0 <= q) & (q <= 1)) or q[0] == 1:
+        raise ValueError("Expected valid layout qualities and a nonzero initial gap")
+    match = 100 * np.maximum(0, q - q[0]) / (1 - q[0])
+    # A frame earns credit until the next one. Hold the terminal layout on early exit.
+    durations = np.diff(np.minimum(t, limit), append=limit)
+    final = float(match[-1])
+    efficiency = float(np.sum(match * durations) / limit)
+    return dict(final_match=final, efficiency_score=efficiency, aps=(final + efficiency) / 2)
+
+
 def _angles(rel):
     tilt = np.degrees(np.arccos(rel[..., 2, 2].clip(-1, 1)))
     yaw = np.abs(np.degrees(np.arctan2(rel[..., 1, 0] - rel[..., 0, 1],
@@ -113,12 +131,6 @@ class Scorer:
             block = quality[np.ix_(ids, ids)]
             total += block[linear_sum_assignment(block, maximize=True)].sum()
         return float(total / len(self.slots))
-
-    def aps(self, initial, final):
-        before = self.layout_quality(initial)
-        if before >= 1:
-            raise ValueError("No initial gap to score")
-        return 100 * max(0., self.layout_quality(final) - before) / (1 - before)
 
     def compare(self, poses, *, position_only=False):
         xy, z, rotation, tilt, yaw, angle, raw_tilt, raw_yaw = self._errors(poses)

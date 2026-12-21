@@ -12,8 +12,8 @@ from scipy.spatial.transform import Rotation
 
 from as_pictured.leaderboard import aggregate_errors, audit, review_agent_errors
 from as_pictured.trajectory import check_robot_frame
-from as_pictured.scoring import CONFIG, Scorer
-from as_pictured.sources.organizeit import YAW_PERIODS
+from as_pictured.scoring import CONFIG, Scorer, match_scores
+from as_pictured.sources.organizeit import SYMMETRIES
 
 
 def scorer(*, sensitive=True):
@@ -26,6 +26,30 @@ def scorer(*, sensitive=True):
 def pose(x=0., z=0., yaw=0., tilt=0.):
     q = Rotation.from_euler("ZX", [yaw, 90+tilt], degrees=True).as_quat()
     return [x, 0., z, q[3], *q[:3]]
+
+
+class TestMatchScores(unittest.TestCase):
+    def test_same_finish_at_different_times(self):
+        for t, efficiency in [(300, 200/3), (600, 100/3)]:
+            scores = match_scores([0, t], [.25, 1], 900)
+            self.assertEqual(scores["final_match"], 100)
+            self.assertAlmostEqual(scores["efficiency_score"], efficiency)
+            self.assertAlmostEqual(scores["aps"], (100 + efficiency) / 2)
+
+    def test_partial_exit_and_regression(self):
+        # Zero, then 100 for 1 s, zero for 2 s, then 50 for the remaining 6 s.
+        self.assertEqual(match_scores([0, 1, 2, 4], [.5, 1, .25, .75], 10),
+                         dict(final_match=50, efficiency_score=40, aps=45))
+
+    def test_deadline_clips_last_interval(self):
+        self.assertEqual(match_scores([0, 2, 4.001], [0, .5, 1], 4),
+                         dict(final_match=100, efficiency_score=25, aps=62.5))
+
+    def test_bad_inputs(self):
+        for t, q in [([], []), ([1], [0]), ([0], [1]), ([0], [np.nan]), ([0, 1], [0]),
+                     ([0, 0], [0, 1]), ([0, 4, 5], [0, .5, 1])]:
+            with self.assertRaises(ValueError):
+                match_scores(t, q, 4)
 
 
 class TestScore(unittest.TestCase):
@@ -91,19 +115,19 @@ class TestScore(unittest.TestCase):
         spec = dict(stable_rotation=Rotation.from_euler("x", 90, degrees=True).as_matrix(), yaw_sensitive=True)
         for i in (0,3):
             key = f"objaverse:glb:perfume:{i}"
-            s = Scorer([dict(slot="bottle", asset_id=key, transform=np.eye(4))], {key:dict(spec, yaw_period_deg=YAW_PERIODS.get(key,360))})
-            self.assertEqual(s.compare({"bottle":pose(yaw=178.9)})["bottle"]["placed"], i == 0)
+            s = Scorer([dict(slot="bottle", asset_id=key, transform=np.eye(4))], {key:dict(spec, symmetries=SYMMETRIES[key])})
+            self.assertTrue(s.compare({"bottle":pose(yaw=178.9)})["bottle"]["placed"])
             self.assertFalse(s.compare({"bottle":pose(yaw=90)})["bottle"]["placed"])
             self.assertFalse(s.compare({"bottle":pose(tilt=90,yaw=180)})["bottle"]["placed"])
 
-    def test_notebook_half_turn_only(self):
+    def test_notebook_requires_correct_direction(self):
         key = "robotwin:glb:092_notebook:1"
         spec = dict(stable_rotation=Rotation.from_euler("x", 90, degrees=True).as_matrix(), yaw_sensitive=True)
         for asset in (key, "robotwin:glb:092_notebook:2"):
-            s = Scorer([dict(slot="book", asset_id=asset, transform=np.eye(4))], {asset:dict(spec, yaw_period_deg=YAW_PERIODS.get(asset,360))})
+            s = Scorer([dict(slot="book", asset_id=asset, transform=np.eye(4))], {asset:dict(spec, symmetries=SYMMETRIES.get(asset, []))})
             for yaw in (0, 90, 161, 180, 199, 201, 270):
                 r = s.compare({"book":pose(yaw=yaw)})["book"]
-                self.assertEqual(r["placed"], yaw==0 or (asset==key and abs(yaw-180)<=20))
+                self.assertEqual(r["placed"], yaw == 0)
             self.assertFalse(s.compare({"book":pose(yaw=180,tilt=180)})["book"]["placed"])
 
     def test_hold_and_reset(self):
@@ -217,7 +241,9 @@ class TestScore(unittest.TestCase):
                     Scorer, "from_task", side_effect=[scorer(), scorer()]):
                 row = audit(run)
         self.assertEqual((row["scored_tick"], row["task_s"], row["reason"]), (3, 3, "Agent exit"))
-        self.assertEqual((row["peak"], row["placed"], row["success"], row["aps"]), (2, 1, 0, 0))
+        self.assertEqual((row["peak"], row["placed"], row["success"], row["final_match"]), (2, 1, 0, 0))
+        self.assertAlmostEqual(row["efficiency_score"], 50)
+        self.assertAlmostEqual(row["aps"], 25)
         self.assertAlmostEqual(row["mean_position_error_mm"], 75)
 
     def test_bad_data(self):

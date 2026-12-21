@@ -8,7 +8,7 @@ from statistics import mean, median
 
 from . import ROOT
 from .agents import HARNESSES
-from .scoring import CONFIG, Scorer
+from .scoring import CONFIG, Scorer, match_scores
 from .sources.organizeit import OrganizeItSource, SYMMETRIES
 from .trajectory import samples
 
@@ -84,6 +84,8 @@ def audit(run, *, objects=None, rescore_dir=None):
     revised = changed_assets or legacy_stop
     reports = []
     timeline = []
+    seconds, qualities = [], []
+    previous = None
     last_t = -1
     stopped = False
     version = invocation["metadata"].get("pose_trace_version", 1)
@@ -92,10 +94,8 @@ def audit(run, *, objects=None, rescore_dir=None):
     for len_log, (row, m) in enumerate(samples(run, version), 1):
         if stopped:
             raise ValueError(f"Frames after environment termination in {run}")
-        if len_log == 1:
-            if row["tick"] != 0:
-                raise ValueError(f"Missing initial pose in {run}")
-            initial_poses = row["poses"]
+        if len_log == 1 and row["tick"] != 0:
+            raise ValueError(f"Missing initial pose in {run}")
         r = original.update(row["poses"], row, row["seconds"])
         recorded_metrics = r.metrics.copy()
         # Validate historical recordings under their original stop policy only.
@@ -110,6 +110,10 @@ def audit(run, *, objects=None, rescore_dir=None):
             raise ValueError(f"Score mismatch in {run} at tick {row['tick']}")
         current = s.update(row["poses"], row, row["seconds"]) if changed_assets else r
         reports.append(current.metrics["placed"])
+        seconds.append(row["seconds"])
+        poses = row["poses"]
+        qualities.append(qualities[-1] if poses == previous else s.layout_quality(poses))
+        previous = poses
         if revised:
             timeline.append(dict(tick=row["tick"], seconds=row["seconds"], step=m["step"],
                                  success=current.success, timed_out=current.timed_out, **current.metrics))
@@ -127,13 +131,13 @@ def audit(run, *, objects=None, rescore_dir=None):
             result[k] != m[k] for k in ("tick", "metrics", "success", "task_s", "terminated")):
         raise ValueError(f"Invalid final score in {run}")
     scored_poses = row["poses"]
-    aps = s.aps(initial_poses, scored_poses)
+    scores = match_scores(seconds, qualities, s.limit)
     early_stop = legacy_stop and r.success and not r.timed_out
     reason = "Legacy automatic success stop" if early_stop else "Time limit" if r.timed_out else "Agent exit"
     if revised:
         dest = rescore_dir if rescore_dir is not None else run / "rescored"
         dest.mkdir(exist_ok=True)
-        (dest/"score.json").write_text(json.dumps(dict(config=CONFIG, asset_symmetries=SYMMETRIES, aps=aps,
+        (dest/"score.json").write_text(json.dumps(dict(config=CONFIG, asset_symmetries=SYMMETRIES, **scores,
             frames_checked=len_log, scored_tick=m["tick"], reason=reason, legacy_early_stop=early_stop,
             **asdict(current)), indent=2))
         with (dest/"progress.jsonl").open("w") as stream:
@@ -155,7 +159,7 @@ def audit(run, *, objects=None, rescore_dir=None):
                  if e["event"] == "motion.begin"), None)
     shutdown_warnings = review_agent_errors(run, meta["agent"], result, m, events)
     return dict(model=meta["model"], harness=meta["agent"], effort=meta["effort"],
-                task=meta["task"], aps=aps, mean_position_error_mm=r.metrics["mean_position_error_mm"],
+                task=meta["task"], **scores, mean_position_error_mm=r.metrics["mean_position_error_mm"],
                 mean_rotation_error_deg=r.metrics["mean_rotation_error_deg"],
                 scored_tick=m["tick"], legacy_early_stop=early_stop,
                 frames=len_log, initial=reports[0], peak=max(reports),
@@ -199,7 +203,8 @@ def main():
                    model=entries[0]["model"], effort=entries[0]["effort"],
                    split=args.split, scored=entries[0]["agent"] != "scripted", n=len(rows),
                    **aggregate_errors(rows, objects),
-                   aps=mean(r["aps"] for r in rows), successes=wins, success_rate=wins/len(rows),
+                   **{key: mean(r[key] for r in rows) for key in ("final_match", "efficiency_score", "aps")},
+                   successes=wins, success_rate=wins/len(rows),
                    original_successes=sum(r["original_success"] for r in rows),
                    original_object_acc=mean(r["original_placed"]/r["total"] for r in rows),
                    initial_object_acc=mean(r["initial"]/r["total"] for r in rows),

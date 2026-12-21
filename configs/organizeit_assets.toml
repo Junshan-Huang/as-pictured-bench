@@ -1,9 +1,24 @@
 # OrganizeIt metadata keyed by the dataset's exact asset IDs.
 # Generators act about the object origin in its local stable frame.
 [symmetries]
-"robotwin:glb:092_notebook:1" = [{ axis = "z", angle_deg = 180 }]
-"objaverse:glb:perfume:0" = [{ axis = "z", angle_deg = 180 }]
 "robotwin:glb:093_brush-pen:1" = [{ axis = "y", angle_deg = "free" }]
+"objaverse:glb:perfume:0" = [{ axis = "z", angle_deg = 180 }]
+"objaverse:glb:perfume:3" = [{ axis = "z", angle_deg = 180 }]
+"lightwheel:obj:salt_and_pepper_shaker:004" = [{ axis = "z", angle_deg = "free" }]
+"lightwheel:obj:salt_and_pepper_shaker:010" = [{ axis = "z", angle_deg = "free" }]
+"objaverse:obj:coffee_cup:16" = [{ axis = "z", angle_deg = "free" }]
+"objaverse:obj:scissors:6" = [{ axis = "y", angle_deg = 180 }]
+"robotwin:urdf:tape:003" = [{ axis = "z", angle_deg = "free" }, { axis = "y", angle_deg = 180 }]
+"robotwin:glb:093_brush-pen:0" = [{ axis = "y", angle_deg = "free" }]
+"robotwin:glb:019_coaster:0" = [{ axis = "y", angle_deg = 180 }, { axis = "z", angle_deg = "free" }]
+"robotwin:glb:058_markpen:4" = [{ axis = "y", angle_deg = "free" }]
+"robotwin:glb:075_bread:5" = [{ axis = "z", angle_deg = 180 }, { axis = "y", angle_deg = 180 }, { axis = "x", angle_deg = 180 }]
+"robotwin:glb:021_cup:2" = [{ axis = "z", angle_deg = "free" }]
+"robotwin:glb:077_phone:1" = [{ axis = "z", angle_deg = 180 }]
+"robotwin:glb:038_milk-box:0" = [{ axis = "z", angle_deg = 180 }]
+"robotwin:glb:021_cup:0" = [{ axis = "z", angle_deg = "free" }]
+"objaverse:obj:spoon:15" = [{ axis = "y", angle_deg = 180 }]
+"objaverse:obj:fork:6" = [{ axis = "y", angle_deg = 180 }]
 
 # Side length of the two inscribed squares supporting each round base.
 [base_side_mm]
