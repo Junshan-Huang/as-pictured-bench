@@ -124,7 +124,8 @@ function draw(rows, sceneCount, mobile) {
     end = mobile ? w - 31 : 850,
     y = mobile ? 131 : 186,
     step = mobile ? 160 : 80
-  const h = (mobile ? 106 : 169) + rows.length * step
+  const footerY = y + (rows.length - 1) * step + (mobile ? 119 : 49)
+  const h = footerY + (mobile ? 58 : 64)
   const metricX = mobile ? [98, 254, 409] : [1060, 1208, 1350]
   let art = rect(4, 7, w - 8, h - 9, 28, ink) + rect(4, 3, w - 8, h - 10, 28, '#fffcf4', stroke(3))
   art += group(mobile ? 50 : 59, mobile ? 47 : 51, camera, mobile ? 0.78 : 0.93, -9)
@@ -147,10 +148,10 @@ function draw(rows, sceneCount, mobile) {
     art += txt(112, 130, 'Model + Harness', 20, 900, secondary)
     art += txt(913, 130, 'APS', 21, 900, ink, 'middle')
     art += headings(130)
-    art += dashed(`M980 113V${h - 40}`)
+    art += dashed(`M980 113V${footerY - 26}`)
     for (let i = 0; i < 5; i++) {
       const pos = x + ((end - x) * i) / 4
-      art += path(`M${pos} 148V${h - 41}`, 'none', 'stroke="#cbd0ce" stroke-width="1.7" stroke-dasharray="4 6"')
+      art += path(`M${pos} 148V${footerY - 27}`, 'none', 'stroke="#cbd0ce" stroke-width="1.7" stroke-dasharray="4 6"')
       art += txt(pos, 129, i * 25, 16, 800, secondary, 'middle')
     }
   }
@@ -163,13 +164,16 @@ function draw(rows, sceneCount, mobile) {
                mobile ? 'end' : 'middle', numberStyle)
     if (mobile) {
       art += headings(y0 + 79)
-      if (i < rows.length - 1) art += dashed(`M30 ${y0 + 119}H480`)
+      art += dashed(`M30 ${y0 + 119}H480`)
     }
     metrics.forEach(({ format }, j) => {
       art += txt(metricX[j], y0 + (mobile ? 103 : 9), format(row),
                  mobile ? 21 : 25, 800, ink, 'middle', numberStyle)
     })
   })
+  if (!mobile) art += dashed(`M37 ${footerY}H1403`)
+  art += txt(w / 2, footerY + (mobile ? 32 : 36), 'https://github.com/junshan-huang/as-pictured-bench',
+             mobile ? 16 : 20, 800, secondary, 'middle')
   return {
     w,
     h,

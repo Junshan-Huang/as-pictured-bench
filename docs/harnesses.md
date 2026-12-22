@@ -51,7 +51,7 @@
 
 在 `external/SimpleRUA/src/simple_rua/agents/` 中写一个 `Harness` 子类，实现 `name`、`prepare` 和 `events`。将它加入同目录 `__init__.py` 的 `HARNESSES`，SimpleRUA 和 AsPictured 就都能使用它。默认以注册名加 `--version` 查询版本，可覆盖 `version()`。
 
-通用接口定义位于 [base.py](https://github.com/Junshan-Huang/SimpleRUA/blob/158c013da36b5c52d252c45380495f6b0e91d845/src/simple_rua/agents/base.py)
+通用接口定义位于 [base.py](https://github.com/junshan-huang/SimpleRUA/blob/158c013da36b5c52d252c45380495f6b0e91d845/src/simple_rua/agents/base.py)
 
 AsPictured 只在 [`src/as_pictured/agents/__init__.py`](../src/as_pictured/agents/__init__.py) 里配置本地 CLI 搜索路径、批跑默认模型和推理设置。没有默认配置的模型在批跑时显式指定。
 

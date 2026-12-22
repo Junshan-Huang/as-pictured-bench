@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>Can a robot rearrange a table to match a single goal image?</b><br>
-  Designed to evaluate VLMs, WAMs, and VLAs in real time. Powered by <a href="https://github.com/Junshan-Huang/SimpleRUA">SimpleRUA</a>.
+  Designed to evaluate VLMs, WAMs, and VLAs in real time. Powered by <a href="https://github.com/junshan-huang/SimpleRUA">SimpleRUA</a>.
 </p>
 
 <p align="center">
@@ -107,7 +107,7 @@ Browse the [full pool](splits/organizeit_v1.txt) and its [metadata](splits/organ
 Use Linux x86-64 with an NVIDIA GPU, Vulkan, FFmpeg, ffprobe and DejaVu fonts. The sandbox needs a systemd user session, Landlock ABI 4 or later and a system Python at `/usr/bin/python3`. Install `uv` and the Hugging Face CLI (`hf`) first. Allow space for the 10 GB dataset archive, about 14 GB of extracted data and your recordings.
 
 ```sh
-git clone https://github.com/Junshan-Huang/as-pictured-bench.git
+git clone https://github.com/junshan-huang/as-pictured-bench.git
 cd as-pictured-bench
 scripts/setup_data.sh
 scripts/setup_env.sh
@@ -116,7 +116,7 @@ SIMPLE_RUA_SANDBOX_TESTS=1 python -B -m unittest discover -s external/SimpleRUA/
 SIMPLE_RUA_GPU_TESTS=1 python -B -m unittest discover -s tests -v
 ```
 
-Fresh installs use [SimpleRUA 158c013](https://github.com/Junshan-Huang/SimpleRUA/tree/158c013da36b5c52d252c45380495f6b0e91d845). For an existing checkout, update `external/SimpleRUA` to this revision before running `scripts/setup_env.sh`. The setup scripts leave existing checkouts in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
+Fresh installs use [SimpleRUA 158c013](https://github.com/junshan-huang/SimpleRUA/tree/158c013da36b5c52d252c45380495f6b0e91d845). For an existing checkout, update `external/SimpleRUA` to this revision before running `scripts/setup_env.sh`. The setup scripts leave existing checkouts in place. Set `AS_PICTURED_ENV` to an absolute path before setup to use a different environment, then activate it in place of `.venv`.
 
 ### Check the simulator without model calls
 
@@ -198,7 +198,7 @@ See the [benchmark comparison](docs/competitors.md) for other task definitions, 
 ## Credits and licenses
 
 - Model icons from [Lobe Icons](https://github.com/lobehub/lobe-icons) ([MIT license](docs/media/LOBE-ICONS-LICENSE)).
-- Harness: [SimpleRUA](https://github.com/Junshan-Huang/SimpleRUA) (Apache-2.0).
+- Harness: [SimpleRUA](https://github.com/junshan-huang/SimpleRUA) (Apache-2.0).
 - Scenes: [OrganizeIt-Dataset](https://huggingface.co/datasets/JunshanHuang/OrganizeIt-Dataset), whose annotations and layouts are CC BY 4.0. Models and textures keep their upstream licenses.
 
 Please cite OrganizeIt if you use these scenes:
