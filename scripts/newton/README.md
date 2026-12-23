@@ -1,6 +1,8 @@
-# Set B in Newton
+# OrganizeIt in Newton
 
-This experiment builds the eight Set B scenes with the articulated Panda, Linear140 fingers, table, pedestal and free rigid objects. The CLI opts into Newton with `--newton-assets`. Official SAPIEN scores and the default backend stay unchanged. The runtime uses standalone Newton 1.9.0, without Isaac Sim.
+> The commands below use the original OrganizeIt layouts. For Task Set B, follow the [approved layout and preflight checks](../../docs/set_b.md) before calling a model. Matching scene IDs alone cannot establish the initial or goal poses.
+
+This experiment builds the eight original OrganizeIt scenes with the articulated Panda, Linear140 fingers, table, pedestal and free rigid objects. The CLI opts into Newton with `--newton-assets`. Official SAPIEN scores and the default backend stay unchanged. The runtime uses standalone Newton 1.9.0, without Isaac Sim.
 
 ## Live Newton + RTX run
 
@@ -25,7 +27,7 @@ PYTHONPATH="$PYTHONPATH:$PWD/scripts/newton" "$py" -Bu -m as_pictured.cli --newt
 "$py" -Bu -m as_pictured.cli --newton-assets "$out/live" --task "$task" --agent claude --model claude-opus-5-6 --effort high --output "$out/opus"
 ```
 
-Export the other Set B scenes with the same command and their own task IDs. Use fresh exports without `--recordings` for live evaluations. Each folder includes the calibrated robot spec, planner URDF, physical and visual geometry and material maps. The offline exporter reads SAPIEN once. At runtime the SAPIEN package supplies the pose type and Pinocchio bindings for the existing SimpleRUA motion planner. Newton SolverMuJoCo advances free rigid bodies and the articulated arm on CPU. No PhysX scene is stepped. The 250 Hz clock logs one controller tick per two 2 ms solver steps. Joint targets are interpolated between controller ticks. During arm motion a 50 N gravity-compensated wrist reading cancels further forward commands immediately, including a pending second substep. The simulator finishes integrating the tick. It then issues one retreat to the measured arm configuration from 100 ms earlier. The event `motion.wrist_limit` gives the first crossing, preceding sample and exact simulation time. The `motion.backtrack` force records the tick peak. Contact impulses may exceed the threshold within a single physics step.
+Export the other OrganizeIt scenes with the same command and their own task IDs. Use fresh exports without `--recordings` for live evaluations. Each folder includes the calibrated robot spec, planner URDF, physical and visual geometry and material maps. The offline exporter reads SAPIEN once. At runtime the SAPIEN package supplies the pose type and Pinocchio bindings for the existing SimpleRUA motion planner. Newton SolverMuJoCo advances free rigid bodies and the articulated arm on CPU. No PhysX scene is stepped. The 250 Hz clock logs one controller tick per two 2 ms solver steps. Joint targets are interpolated between controller ticks. During arm motion a 50 N gravity-compensated wrist reading cancels further forward commands immediately, including a pending second substep. The simulator finishes integrating the tick. It then issues one retreat to the measured arm configuration from 100 ms earlier. The event `motion.wrist_limit` gives the first crossing, preceding sample and exact simulation time. The `motion.backtrack` force records the tick peak. Contact impulses may exceed the threshold within a single physics step.
 
 ViewerRTX renders the same 960 × 720 camera with restored material maps, side lights, neutral tone mapping and frame generation disabled. The goal and start settle for 40 renders each before the clock starts. Keep the cache for later runs. The live feed shares the 30 Hz recorder and static frame reuse policy. The actual solver state supplies the opening image and every scored sample. The goal layout is only used for rendering and scoring.
 
@@ -75,11 +77,11 @@ The regression in `tests/test_newton.py` starts from the recorded joint state of
 
 ## Reproduce the offline comparison
 
-Run from the repository root with the standard Set B dataset and SAPIEN environment installed. Use an independent Python 3.12 environment for Newton. The examples assume a headless Linux NVIDIA host with a working Vulkan driver and FFmpeg. Set `RECORDINGS` to the Opus 5.6 Set B directory containing the eight `oi_*.done` files and episode folders.
+Run from the repository root with the original OrganizeIt dataset and SAPIEN environment installed. Use an independent Python 3.12 environment for Newton. The examples assume a headless Linux NVIDIA host with a working Vulkan driver and FFmpeg. Set `RECORDINGS` to the historical Opus 5.6 directory containing the eight `oi_*.done` files and episode folders.
 
 ```bash
 set -eu
-: "${RECORDINGS:?set the absolute path to the recorded Set B run}"
+: "${RECORDINGS:?set the absolute path to the historical OrganizeIt run}"
 out=output/$(date +%y%m%d-%H%M%S)-newton-b
 mkdir -p "$out/tmp"
 export TMPDIR="$PWD/$out/tmp"
@@ -116,7 +118,7 @@ For stills and dynamics alone, omit `--recordings` in the export and skip the ti
 
 ## Standalone OptiX on R580
 
-Newton 1.9 added the experimental OptiX backend for SensorCamera. The upstream bindings require a newer OptiX runtime than driver 580.196.07 provides. For the rigid Set B camera, build private SDK 9.0 wheels once on Linux x86_64 with Bash, uv, Python 3.12 development headers, curl and g++. The build downloads pinned NVIDIA sources and CUDA development packages. Keep the same Python ABI and compatible glibc and libstdc++ on the target. No system CUDA toolkit or Isaac Sim installation is needed.
+Newton 1.9 added the experimental OptiX backend for SensorCamera. The upstream bindings require a newer OptiX runtime than driver 580.196.07 provides. For the rigid scene camera, build private SDK 9.0 wheels once on Linux x86_64 with Bash, uv, Python 3.12 development headers, curl and g++. The build downloads pinned NVIDIA sources and CUDA development packages. Keep the same Python ABI and compatible glibc and libstdc++ on the target. No system CUDA toolkit or Isaac Sim installation is needed.
 
 ```bash
 build=output/$(date +%y%m%d-%H%M%S)-optix90

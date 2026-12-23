@@ -1,0 +1,202 @@
+[
+  {
+    "index": 1,
+    "id": "oi_0930",
+    "title": "取件登记台",
+    "start": "计算器和手机正面朝下，笔筒倒扣",
+    "goal": "翻正计算器和手机，立好笔筒，收进一支笔",
+    "folder": "organize_it_dataset/oi_0930",
+    "n": 7,
+    "tilt_deg": {
+      "calculator-1-1": 179.13,
+      "pen_holder-1-1": 179.97,
+      "phone-1-1": 179.86
+    },
+    "status": "accepted",
+    "source_review": "1",
+    "template_match_A": [],
+    "activity": "customer_pickup_and_fee_logging",
+    "group_id": "reception_desk_ai/glasses_pickup_records/t616",
+    "role": [
+      "calculator",
+      "pen_holder",
+      "phone"
+    ]
+  },
+  {
+    "index": 2,
+    "id": "oi_0326",
+    "title": "称量备餐",
+    "start": "花碗正放，电子秤背面朝上，油瓶和罐头横放",
+    "goal": "翻正电子秤，立好瓶罐，刀和肉摆在砧板上",
+    "folder": "organize_it_dataset/oi_0326",
+    "n": 9,
+    "tilt_deg": {
+      "kitchen_scale-1-1": 180.0,
+      "oil_vinegar_cruet-1-1": 90.35,
+      "seasoning_canister-1-1": 90.08
+    },
+    "status": "accepted",
+    "source_review": "2",
+    "template_match_A": [],
+    "activity": "marinating_meat_from_phone_recipe",
+    "group_id": "kitchen_countertop_ai/marinate_meat_recipe/t719",
+    "role": [
+      "kitchen_scale",
+      "oil_vinegar_cruet",
+      "seasoning_canister"
+    ]
+  },
+  {
+    "index": 3,
+    "id": "oi_0568",
+    "title": "床头玩具车",
+    "start": "红车底朝上，蓝车侧翻，护肤品横放",
+    "goal": "两车翻正并排停放，护肤品立在后排",
+    "folder": "organize_it_dataset/oi_0568",
+    "n": 7,
+    "tilt_deg": {
+      "toy_car-1-1": 172.15,
+      "toy_car-2-1": 89.1,
+      "skincare_bottle-1-1": 97.72
+    },
+    "lamp_shift_x_m": -0.125,
+    "status": "accepted",
+    "source_review": "3",
+    "template_match_A": [],
+    "activity": "nightstand_reset_after_skincare_and_toys",
+    "group_id": "nightstand_ai/toy_car_racetrack/t214",
+    "role": [
+      "toy_car",
+      "toy_car",
+      "skincare_bottle"
+    ]
+  },
+  {
+    "index": 4,
+    "id": "oi_0271",
+    "title": "厨房清洁",
+    "start": "喷壶和按压瓶横放，刷毛朝上",
+    "goal": "翻正刷子，立起两瓶，碗和刀放在砧板上",
+    "folder": "organize_it_dataset/oi_0271",
+    "n": 6,
+    "tilt_deg": {
+      "spray_bottle-1-1": 92.6,
+      "soap_dispenser-1-1": 90.52,
+      "cleaning_brush-1-1": 175.75
+    },
+    "status": "accepted",
+    "source_review": "4",
+    "template_match_A": [],
+    "activity": "wiping_counter_stains_after_cooking",
+    "group_id": "kitchen_countertop_ai/clean_countertop_stains/t764",
+    "role": [
+      "spray_bottle",
+      "soap_dispenser",
+      "cleaning_brush"
+    ]
+  },
+  {
+    "index": 5,
+    "id": "oi_0757",
+    "title": "书本文具",
+    "start": "双面胶平放在黑色大本子上，订书机侧倒，笔筒倒扣",
+    "goal": "移开双面胶，叠好三本书，摆正文具，收笔",
+    "folder": "organize_it_dataset/oi_0757",
+    "n": 7,
+    "tilt_deg": {
+      "pen_holder-1-1": 179.97,
+      "stapler-1-1": 96.02
+    },
+    "status": "accepted",
+    "placement": {
+      "tape-1-1": "book-1-1"
+    },
+    "source_review": "5",
+    "template_match_A": [],
+    "activity": "stationery_return_to_holder",
+    "group_id": "study_desk/stationary_holder/holder_with_stapler",
+    "role": [
+      "pen_holder",
+      "stapler"
+    ]
+  },
+  {
+    "index": 6,
+    "id": "oi_0477",
+    "title": "玩具维修桌",
+    "start": "小车侧翻，刷毛朝上，黄杯倒扣，纸盒平躺",
+    "goal": "翻正小车和刷子，立好纸盒和杯子，工具排在右侧",
+    "folder": "organize_it_dataset/oi_0477",
+    "n": 10,
+    "tilt_deg": {
+      "cleaning_brush-1-1": 176.85,
+      "product_box-1-1": 90.0,
+      "cup-1-1": 179.98,
+      "toy_car-1-1": 90.04
+    },
+    "status": "accepted",
+    "source_review": "06C",
+    "template_match_A": [],
+    "activity": "toy_car_repair_with_child",
+    "group_id": "living_room_ai/toy_car_repair/t64",
+    "role": [
+      "cleaning_brush",
+      "product_box",
+      "cup",
+      "toy_car"
+    ]
+  },
+  {
+    "index": 7,
+    "id": "oi_0075",
+    "title": "咖啡台",
+    "start": "咖啡盒和牛奶盒侧躺，马克杯倒扣",
+    "goal": "两盒立在壶的两侧，杯子翻正，三罐排成一行",
+    "folder": "organize_it_dataset/oi_0075",
+    "n": 7,
+    "tilt_deg": {
+      "coffee_jar-1-1": 89.48,
+      "milk-1-1": 90.09,
+      "mug-1-1": 179.96
+    },
+    "status": "accepted",
+    "source_review": "R02",
+    "template_match_A": [],
+    "activity": "making_coffee_at_kitchen_counter",
+    "group_id": "coffee_corner_ai/kitchen_counter_coffee/t517",
+    "role": [
+      "coffee_jar",
+      "milk",
+      "mug"
+    ]
+  },
+  {
+    "index": 8,
+    "id": "oi_0502",
+    "title": "观影零食",
+    "start": "两个长筒和一盒零食横放，两只遥控器翻面",
+    "goal": "后排立起包装，前排两只遥控器按键朝上",
+    "folder": "organize_it_dataset/oi_0502",
+    "n": 10,
+    "tilt_deg": {
+      "tv_remote-1-1": 179.99,
+      "airconditioner_remote-1-1": 178.3,
+      "chip_can-1-1": 89.61,
+      "chip_can-2-1": 90.17,
+      "snack_box-1-1": 89.45
+    },
+    "status": "accepted",
+    "source_review": "8",
+    "template_match_A": [],
+    "activity": "solo_tv_snacking",
+    "group_id": "living_room_ai/watch_variety_snacking/t8",
+    "role": [
+      "tv_remote",
+      "airconditioner_remote",
+      "chip_can",
+      "chip_can",
+      "snack_box"
+    ]
+  }
+]

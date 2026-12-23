@@ -258,6 +258,10 @@ but has little effect on Efficiency Score.
 
 ### Task Set B
 
+The [Set B definition](set_b.md) fixes both layouts for each of the eight
+scenes. Verify the 26 reoriented objects and all other poses before a run.
+The IDs in the scoring configuration select the scoring policy only.
+
 1. **Correctness.** For each candidate pair of the same asset ID, measure
    the Euclidean distance `d` in 3D (mm, including height) and the shortest
    symmetry-aware 3D rotation `θ` (degrees). Placement requires **both**
