@@ -10,10 +10,10 @@ from simple_rua_envs.panda.robot import CAMERA_HZ, DEFAULT_GRIPPER, GRIPPERS, PH
 from ..env import AsPictured
 from ..scoring import Scorer
 from ..sources.organizeit import OrganizeItSource
-from .controller import Controller, load
+from .controller import ACCELERATION, JERK, Controller, load
 from .dynamics import DT
 from .rtx import RTX
-from .world import World
+from .world import ARMATURE, World
 
 
 class NewtonEpisode(AsPictured):
@@ -40,6 +40,10 @@ class NewtonEpisode(AsPictured):
                                                max_width=width, physics_hz=PHYSICS_HZ, camera_hz=CAMERA_HZ,
                                                contact_physics=dict(solver="SolverMuJoCo", timestep_s=DT,
                                                                     substeps=2, wrist_limit_n=WRIST_LIMIT_N,
+                                                                    armature_kg_m2=ARMATURE,
+                                                                    path="cubic_hermite_500hz_v1",
+                                                                    joint_accel_rad_s2=ACCELERATION.tolist(),
+                                                                    joint_jerk_rad_s3=JERK.tolist(),
                                                                     backtrack_ticks=BACKTRACK_TICKS),
                                                time_limit_s=self.scorer.limit, joint_names=rig["joint_names"],
                                                pose_trace_version=2, host_timing=2, revalidate_static_frames=True))

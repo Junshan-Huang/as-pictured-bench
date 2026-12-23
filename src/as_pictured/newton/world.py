@@ -8,6 +8,11 @@ import warp as wp
 from scipy.spatial.transform import Rotation
 
 
+# Joint-side rotor inertia in kg m², following MuJoCo Menagerie's Panda.
+# Pinocchio's link inertias and the two linear fingers do not include this.
+ARMATURE = 0.1
+
+
 def xf(v):
     return wp.transform(wp.vec3(*v[:3]), wp.quat(*Rotation.from_quat(v[3:]).as_quat()))
 
@@ -76,6 +81,7 @@ class World:
         b.custom_attributes["mujoco:gravcomp"].values.update(dict.fromkeys(self.links.values(), 1.0))
         b.joint_q[:] = self.meta["home"]
         b.joint_target_q[:] = b.joint_q
+        b.joint_armature[:7] = [ARMATURE] * 7
         b.joint_target_ke[:] = [1500.0] * 7 + [400.0] * 2
         b.joint_target_kd[:] = [85.0] * 7 + [20.0] * 2
         b.joint_effort_limit[:] = [87.0] * 4 + [12.0] * 3 + [10.0] * 2

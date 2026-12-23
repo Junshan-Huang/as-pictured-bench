@@ -55,6 +55,58 @@ class TestNewton(unittest.TestCase):
         self.assertEqual(retreat.tick - retreat.data["source_tick"], 25)
         self.assertGreater(p.measure()["xyz"][2], .14)
 
+    def test_phone_approach_without_wrist_impulse(self):
+        # oi_0930, Opus 5.6 motion 50. The old J7 drive saturated in both
+        # directions and tripped the wrist in free space 70 mm above the table.
+        from as_pictured.newton.controller import ACCELERATION, JERK, substep_velocity
+        from as_pictured.newton.dynamics import DT
+        from simple_rua_envs.panda.motion import JOINT_SPEED
+
+        p = self.control
+        w = p.sim.world
+        q = np.array([-.3662999, .52398884, .15157723, -1.81550848, -.1045175,
+                      2.33177996, -2.45595765, .05499998, .05500002])
+        w.place(q, {k: np.r_[-2.-i, 1., .1, v[3:]] for i, (k, v) in enumerate(w.meta["start"].items())})
+        p.target[:] = p.sim.q[:9] = q
+        p.arm.read()
+        np.testing.assert_allclose(p.model.dof_armature[:9], [.1]*7 + [0., 0.])
+        np.testing.assert_allclose(p.model.jnt_actfrcrange[:9, 1], [87.]*4 + [12.]*3 + [10.]*2)
+        points = [[-.1, .05, .12, 78.], [-.0656, .1863, .09, 74.4], [-.0656, .1863, .0125, 74.4]]
+        velocities, forces, positions = [], [], []
+        step = p.sim.step
+
+        def observe():
+            step()
+            velocities.append(p.sim.a.joint_qd.numpy()[:7].copy())
+            positions.append(p.sim.a.body_q.numpy()[p.arm.tip, :3].copy() - p.origin)
+
+        with p.lock:
+            for _ in range(25):
+                p.advance()
+            p.sim.step = observe
+            job = p.submit("move_xyzyaw", dict(points=points))
+            path = np.vstack((p.arm.qpos[:7], job["path"]))
+            reference = substep_velocity(path, job["ends"])
+            for _ in range(len(path) + 250):
+                p.advance()
+                forces.append(p.force)
+                if p.job is None:
+                    break
+        self.assertEqual(job["result"].motion, "completed")
+        self.assertLess(max(forces), 15.)
+        self.assertFalse(any(e.kind == "motion.backtrack" for e in self.events))
+        for v in (reference, np.asarray(velocities)):
+            a = np.diff(v, axis=0, prepend=0.) / DT
+            jerk = np.diff(a, axis=0, prepend=0.) / DT
+            self.assertTrue(np.all(abs(v) <= JOINT_SPEED))
+            self.assertTrue(np.all(abs(a) <= ACCELERATION))
+            self.assertTrue(np.all(abs(jerk) <= JERK))
+        xyz = np.asarray(positions)
+        np.testing.assert_allclose(xyz[2*np.array(job["ends"])-1], np.array(points)[:, :3], atol=.0002)
+        descent = xyz[2*job["ends"][1]:]
+        self.assertLess(np.max(abs(descent[:, :2] - points[-1][:2])), .0002)
+        self.assertLess(np.diff(descent[:, 2]).max(), .00001)
+
     def test_recorded_low_descent(self):
         # Same empty work area and command as the 13 mm regression in SimpleRUA.
         p = self.control

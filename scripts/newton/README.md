@@ -4,7 +4,7 @@ This experiment builds the eight Set B scenes with the articulated Panda, Linear
 
 ## Live Newton + RTX run
 
-Use the matching SimpleRUA checkout at `54841fc` (dev/newton). Its Panda controller and camera hooks keep MCP, planning, wrist protection, timing and recording shared between backends. The Claude adapter records completed stream usage even when the episode times out. Run the standard environment setup first for the exporter and the isolated agent libraries. The commands below assume that the benchmark checkout is on one filesystem so the sandbox can hard-link the agent packages.
+Use the matching SimpleRUA checkout at `b49d86d` (dev/newton). Its Panda controller and camera hooks keep MCP, planning, wrist protection, timing and recording shared between backends. The Claude adapter records completed stream usage even when the episode times out. Run the standard environment setup first for the exporter and the isolated agent libraries. The commands below assume that the benchmark checkout is on one filesystem so the sandbox can hard-link the agent packages.
 
 ```bash
 set -euo pipefail
@@ -22,7 +22,7 @@ task=oi_0930
 "$py" scripts/newton/physics.py "$out/live/$task" "$out/rest"
 ASP_NEWTON_ASSETS="$out/live" "$py" -m unittest discover -s tests -p test_newton.py
 PYTHONPATH="$PYTHONPATH:$PWD/scripts/newton" "$py" -Bu -m as_pictured.cli --newton-assets "$out/live" --task "$task" --agent scripted --policy probe:pick --output "$out/scripted"
-"$py" -Bu -m as_pictured.cli --newton-assets "$out/live" --task "$task" --agent claude --model claude-opus-4-6 --effort high --output "$out/opus"
+"$py" -Bu -m as_pictured.cli --newton-assets "$out/live" --task "$task" --agent claude --model claude-opus-5-6 --effort high --output "$out/opus"
 ```
 
 Export the other Set B scenes with the same command and their own task IDs. Use fresh exports without `--recordings` for live evaluations. Each folder includes the calibrated robot spec, planner URDF, physical and visual geometry and material maps. The offline exporter reads SAPIEN once. At runtime the SAPIEN package supplies the pose type and Pinocchio bindings for the existing SimpleRUA motion planner. Newton SolverMuJoCo advances free rigid bodies and the articulated arm on CPU. No PhysX scene is stepped. The 250 Hz clock logs one controller tick per two 2 ms solver steps. Joint targets are interpolated between controller ticks. For arm motion the maximum gravity-compensated wrist force across both steps triggers one retreat to the measured position from 100 ms earlier at 50 N. The trigger is checked at tick boundaries. Peak contact forces may exceed the threshold.
@@ -30,6 +30,16 @@ Export the other Set B scenes with the same command and their own task IDs. Use 
 ViewerRTX renders the same 960 × 720 camera with restored material maps, side lights, neutral tone mapping and frame generation disabled. The goal and start settle for 40 renders each before the clock starts. Keep the cache for later runs. The live feed shares the 30 Hz recorder and static frame reuse policy. The actual solver state supplies the opening image and every scored sample. The goal layout is only used for rendering and scoring.
 
 The live run exports raw pose and metric JSONL, a checked trajectory, host events, scene video, replay and audited `scores.json`. Model requests and token counters remain in `trace/`. Use `as_pictured.leaderboard.audit(run, newton=True)` to check a Newton run. The default leaderboard rejects these experiments. The virtual target clock is separate and cannot be selected with this backend.
+
+## Panda motion and actuator model
+
+The controller accepts waypoints at the same API and plans at 250 Hz. Within each segment a natural cubic spline connects the Cartesian IK samples in joint space. A five-sample moving average of the time parameter eases acceleration at the ends. Each commanded waypoint is a stop. Cubic Hermite interpolation provides the intermediate samples for two 2 ms physics steps. The planner checks position, speed, acceleration and jerk on that grid and lengthens the segment as needed. The reverse path uses the same planner on the last 100 ms of measured joint positions.
+
+The arm uses the Panda joint limits from [libfranka 0.9.2](https://github.com/frankarobotics/libfranka/blob/0.9.2/include/franka/rate_limiting.h#L40-L61). We retain the benchmark's 10 rad/s² planning cap where it is more conservative, so joint 2 uses 7.5 rad/s². Planning reserves 1% of speed and 5% of acceleration for tracking error. These are reference limits. Contact impulses can produce larger measured accelerations. Measure those from successive joint velocities at 2 ms intervals. MuJoCo's internal acceleration field can differ from that finite difference under [implicit integration](https://mujoco.readthedocs.io/en/stable/computation/index.html#numerical-integration).
+
+Each rotary joint uses 0.1 kg·m² of reflected motor inertia, following [MuJoCo Menagerie's Panda](https://github.com/google-deepmind/mujoco_menagerie/blob/main/franka_emika_panda/panda.xml#L9). This is a simulation assumption. The linear fingers keep their original dynamics. Pinocchio computes inverse dynamics with zero gravity because the solver already compensates gravity. Each substep gets its own velocity target with feedforward for link dynamics, rotor inertia, joint damping and the position drive's lead. Torque limits, the 50 N wrist trigger and one retreat per interruption remain in force. Run metadata identifies this controller as `cubic_hermite_500hz_v1` in `contact_physics.path`.
+
+The regression in `tests/test_newton.py` starts from the recorded joint state of the oi_0930 phone approach, checks both planned and measured motion at 500 Hz and verifies a 12.5 mm descent target. The separate pen holder test checks that a real obstruction still triggers a retreat. Keep scores from different controller versions separate.
 
 ## Reproduce the offline comparison
 
