@@ -17,7 +17,7 @@ from simple_rua_envs.panda.robot import PANDA, observe
 
 from as_pictured import ROOT
 from as_pictured.env import make
-from as_pictured.sources.organizeit import SET_B_DIGEST
+from as_pictured.sources.organizeit import OrganizeItSource, SET_B_DIGEST
 
 
 def pose(p):
@@ -279,7 +279,7 @@ if __name__ == "__main__":
     p.add_argument("--frames", type=int, default=300)
     p.add_argument(
         "--task",
-        choices=tomllib.loads((ROOT / "configs/organizeit_scoring.toml").read_text())["two_stage"],
+        choices=OrganizeItSource().index, metavar="oi_NNNN",
         required=True,
     )
     a = p.parse_args()

@@ -87,6 +87,9 @@ def run(args, *, test_url=None):
         options(agent, args.model, args.effort)
     newton = getattr(args, "newton_assets", None)
     label = f"{args.task}-{agent}" + ("-fixture" if test_url else "")
+    yam = getattr(args, "robot", "panda") == "yam"
+    if yam and not newton:
+        raise ValueError("--robot yam requires --newton-assets")
     set_b = getattr(args, "set_b", False)
     if set_b and not newton:
         raise ValueError("--set-b requires a matching --newton-assets export")
@@ -105,7 +108,7 @@ def run(args, *, test_url=None):
         driver = None
         if newton:
             from .newton.startup import open_episode
-            env = open_episode(args.task, newton, out / "trace/newton_startup.jsonl", set_b=set_b)
+            env = open_episode(args.task, newton, out / "trace/newton_startup.jsonl", set_b=set_b, yam=yam)
         elif profile_path:
             from simple_rua.recording.target import Camera
             from simple_rua_envs.panda.target import Profile, TargetPanda
@@ -132,8 +135,10 @@ def run(args, *, test_url=None):
                     simple_rua=subprocess.check_output(["git", "-C", ROOT / "external/SimpleRUA",
                                                         "rev-parse", "HEAD"], text=True).strip())
         if newton:
-            meta.update(experimental=True, simulator="newton", renderer="ViewerRTX",
+            meta.update(experimental=True, simulator="newton", renderer=env.spec.metadata["renderer"],
                         endpoint="trace/endpoint.npz")
+            if yam:
+                meta["robot"] = "yam"
             if set_b:
                 meta["set_b"] = env.set_b
             if resume:
@@ -150,7 +155,7 @@ def run(args, *, test_url=None):
         if policy and agent != "scripted":
             raise ValueError("Custom policies require --agent scripted")
         if agent == "scripted" and not policy:
-            policy = "as_pictured.cli:probe"
+            policy = "as_pictured.newton.yam:probe" if yam else "as_pictured.cli:probe"
         try:
             result = supervise(out, env, agent, policy, args.model, args.effort, stack,
                                harness=harness, driver=driver)
@@ -167,7 +172,7 @@ def run(args, *, test_url=None):
         raw.mkdir()
         for name in ("poses.jsonl", "metrics.jsonl"):
             (raw / name).hardlink_to(out / "trace" / name)
-    archive(out)
+    archive(out, version=env.spec.metadata["pose_trace_version"])
     export_host(out)
     if newton and not resume:
         from .leaderboard import audit
@@ -180,8 +185,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", required=True)
     parser.add_argument("--agent", choices=("scripted", *HARNESSES), required=True)
+    parser.add_argument("--robot", choices=("panda", "yam"), default="panda")
     backend = parser.add_mutually_exclusive_group()
-    backend.add_argument("--newton-assets", type=Path, help="Run Newton + RTX with exported task folders")
+    backend.add_argument("--newton-assets", type=Path, help="Run Newton with exported task folders")
     backend.add_argument("--target-profile", type=Path, help="Opt into experimental serial T execution")
     parser.add_argument("--set-b", action="store_true", help="Require the approved Set B scene pair")
     parser.add_argument("--resume-from", type=Path, help="Start a separate Newton continuation from endpoint.npz")

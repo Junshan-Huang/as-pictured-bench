@@ -118,6 +118,13 @@ class AsPictured(OrganizeIt):
         self.spec.metadata["contact_physics"]["base_support"] = dict(
             shape="two_squares_45deg", thickness_mm=2, side_mm=BASE_SIDE_MM)
 
+    @staticmethod
+    def trace_state(sample):
+        q = sample["q"]
+        if len(q) != 9:
+            raise ValueError(f"Expected 7 Panda joints and 2 fingers at tick {sample['tick']}")
+        return dict(sample["state"], joints=q[:7], finger_joints=q[7:])
+
     def evaluate(self, sample, seconds):
         r = self.scorer.update(sample["poses"], sample, seconds)
         times = sample.get("host")
@@ -126,10 +133,7 @@ class AsPictured(OrganizeIt):
         self.last_report = r
         if self.trace is not None:
             # The public observation rounds joints and combines the two fingers.
-            q = sample["q"]
-            if len(q) != 9:
-                raise ValueError(f"Expected 7 Panda joints and 2 fingers at tick {sample['tick']}")
-            state = dict(sample["state"], joints=q[:7], finger_joints=q[7:])
+            state = self.trace_state(sample)
             row = dict(tick=sample["tick"], seconds=seconds, step=sample["step"],
                        poses=sample["poses"], moving=sample["moving"], state=state)
             line = json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n"

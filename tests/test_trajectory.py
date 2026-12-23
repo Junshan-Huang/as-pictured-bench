@@ -52,6 +52,28 @@ class TrajectoryTests(unittest.TestCase):
         self.assertEqual(tab["success"].to_pylist(), [False, True, False])
         self.assertEqual(tab["joints"][0].as_py(), [.25]*7)
 
+    def test_yam_round_trip_checks_each_gripper(self):
+        gap = .046875
+        for row in self.poses:
+            row["state"] = dict(
+                q=[.25]*6 + [-gap/2]*2 + [-.25]*6 + [-gap]*2,
+                joint_pos=[.25]*6 + [gap/.0939] + [-.25]*6 + [2*gap/.0939],
+                left=dict(xyz=[-.25, 0., .1], quat_wxyz=[0., 1., 0., 0.]),
+                right=dict(xyz=[.25, 0., .1], quat_wxyz=[0., 1., 0., 0.]),
+                width=gap, left_contact=True, right_contact=False)
+        video = self.run / "video/frames.jsonl"
+        frames = [dict(json.loads(line), gap_mm=1000*gap) for line in video.read_text().splitlines()]
+        video.write_text("".join(json.dumps(r)+"\n" for r in frames))
+        self.path.write_text("".join(json.dumps(r)+"\n" for r in self.poses))
+        expected = list(samples(self.run, 3))
+        self.poses[-1]["state"]["joint_pos"][13] = 0.
+        self.path.write_text("".join(json.dumps(r)+"\n" for r in self.poses))
+        with self.assertRaisesRegex(ValueError, "Inconsistent YAM"):
+            archive(self.run, version=3)
+        self.path.write_text("".join(json.dumps(r)+"\n" for r, _ in expected))
+        archive(self.run, version=3)
+        self.assertEqual(list(samples(self.run, 3)), expected)
+
     def test_interrupted_run_retains_both_logs(self):
         self.result.write_text(json.dumps(dict(status="interrupted")))
         with self.assertRaisesRegex(ValueError, "interrupted"):

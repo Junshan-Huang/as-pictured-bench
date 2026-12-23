@@ -2,7 +2,42 @@
 
 > Commands without `--set-b` use the original OrganizeIt layouts. For Task Set B, follow the [approved layout and preflight checks](../../docs/set_b.md) before calling a model. Matching scene IDs alone cannot establish the initial or goal poses.
 
-This experiment builds the eight original OrganizeIt scenes with the articulated Panda, Linear140 fingers, table, pedestal and free rigid objects. The CLI opts into Newton with `--newton-assets`. Official SAPIEN scores and the default backend stay unchanged. The runtime uses standalone Newton 1.9.0, without Isaac Sim.
+The CLI opts into standalone Newton 1.9.0 with `--newton-assets`. Choose the default Panda with Linear140 fingers or pass `--robot yam` for two I2RT YAM arms. Both use the OrganizeIt table and free rigid objects. The default SAPIEN backend and its leaderboard stay unchanged.
+
+## Dual YAM quick start
+
+Use the standard AsPictured data and sandbox setup and the companion SimpleRUA checkout at `390a7d7` or a descendant. The original data setup script pins an older SimpleRUA for new installations. Verify the companion checkout before running. From the AsPictured root, use a fresh output directory and the same station revision as RoboCurve on hjs-alienware. This only imports the NumPy modules and meshes from that project. Isaac Sim and a running robot are unnecessary.
+
+```bash
+set -euo pipefail
+git -C external/SimpleRUA merge-base --is-ancestor 390a7d7 HEAD
+station="$PWD/external/yam-isaac-lab-arena"
+if [ ! -d "$station" ]; then
+    mkdir "$station"
+    ssh hjs-alienware 'cd /data/robocurve/yam-isaac-lab-arena && git archive bd62771e60320433893bd1d2df0fc79b5ddcd6d1 yam_arena README.md' | tar -x -C "$station"
+fi
+out="$PWD/output/$(date +%y%m%d-%H%M%S)-newton-yam"
+mkdir -p "$out/tmp"
+export TMPDIR="$out/tmp" UV_CACHE_DIR="$out/tmp/uv"
+export PYTHONPATH="$PWD/src:$PWD/external/SimpleRUA/src:$station:$PWD/scripts/newton"
+export PYGLET_HEADLESS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+uv venv --python 3.12 "$out/env"
+py="$out/env/bin/python"
+uv pip install --python "$py" -r scripts/newton/requirements.txt -e 'external/SimpleRUA[sim,trajectory]' -e . 'setuptools<81'
+ln -s "$PWD/.venv/agent-site" "$out/env/agent-site"
+.venv/bin/python scripts/newton/export.py "$out/assets" --task oi_0401
+ASP_NEWTON_YAM="$out/assets/oi_0401" "$py" -B -m unittest discover -s tests -p test_newton_yam.py
+"$py" -Bu -m as_pictured.cli --newton-assets "$out/assets" --robot yam --task oi_0401 \
+    --agent scripted --policy yam_pick:pick --output "$out/runs"
+```
+
+The policy targets the water bottle and the yellow supplement bottle in the original `oi_0401` layout. It pushes the notebook aside, grasps both bottles, turns the wrists in opposite directions, releases and returns to ready. The expected result is two placed objects out of seven. The scene success flag requires all seven. The policy sends fixed waypoints through MCP and never edits the object poses. Omit `--policy yam_pick:pick` to run a short joint and gripper check on another exported scene. To continue a saved run, use the same robot, task and assets with `--resume-from "$run/trace/endpoint.npz" --extra-seconds 30` and omit the pick policy.
+
+The calibrated station has 610 mm base spacing. The mount axes sit 50 mm inside the near table edge and 2.5 mm above the surface. Station forward maps to table +y, left to −x. The top view uses the calibrated intrinsics at twice the original resolution. Newton SensorCamera packs it above the two wrist views in one 1280 × 1080 frame. The sandbox's `camera.py` projects points into the top 1280 × 720 region. Each wrist view is 640 × 360. The left arm is on the left in all command and observation layouts.
+
+Each `move_j` waypoint is `[left q1..6, left opening, right q1..6, right opening]`. Use radians and openings from 0 (closed) to 1 (93.9 mm). Pass `arm="left"` or `arm="right"` to `solve_ik`. The two arms share a synchronized 250 Hz trajectory with two 2 ms Newton steps per tick. Drives use the RoboCurve gains and effort limits with gravity compensation. Commanded angular speed is capped at 1.5 rad/s. Collision checks include the other arm, table and free objects. Same-arm collisions are disabled. YAM has no automatic collision avoidance or Panda wrist-force retreat. A final arm tracking error above 0.06 rad after 0.5 s reports a stall.
+
+Trajectory version 3 stores all 16 physical joints, both TCP poses, the measured 14 values and contact on either finger of each arm. Scoring uses the smaller gripper gap and requires both hands clear. Inspect `video/scene.mp4`, `video/replay/2x.mp4`, `trace/trajectory.parquet` and `scores.json` in the run directory. These are experimental runs.
 
 ## Reviewed Set B
 

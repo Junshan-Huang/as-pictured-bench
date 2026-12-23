@@ -35,8 +35,8 @@ def configure_contacts(m):
 
 
 class Dynamics:
-    def __init__(self, folder):
-        self.world = w = World(folder, False, "cpu")
+    def __init__(self, folder, *, world=World):
+        self.world = w = world(folder, False, "cpu")
         self.control = w.model.control()
         self.a = w.state
         self.b = w.model.state()

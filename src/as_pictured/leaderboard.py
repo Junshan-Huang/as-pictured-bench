@@ -79,8 +79,14 @@ def audit(run, *, objects=None, rescore_dir=None, newton=False):
         raise ValueError(f"Sandbox check failed in {run}")
     trace = run / "trace"
     invocation = read(trace / "invocation.json")
-    if newton and (invocation["metadata"].get("simulator"), invocation["metadata"].get("renderer")) != ("newton", "ViewerRTX"):
-        raise ValueError(f"Incorrect Newton renderer metadata in {run}")
+    if newton:
+        settings = invocation["metadata"]
+        yam = meta.get("robot") == "yam"
+        renderer = "SensorCamera" if yam else "ViewerRTX"
+        if (settings.get("simulator"), settings.get("renderer")) != ("newton", renderer):
+            raise ValueError(f"Incorrect Newton renderer metadata in {run}")
+        if yam != (settings.get("gripper") == "yam") or yam != (settings.get("pose_trace_version") == 3):
+            raise ValueError(f"Inconsistent Newton robot and trajectory in {run}")
     if any(meta[k] != invocation[k] for k in ("agent", "model", "effort", "task")):
         raise ValueError(f"Wrong invocation in {run}")
     if "set_b" in meta and meta["set_b"] != SET_B_DIGEST:

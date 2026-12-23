@@ -51,7 +51,7 @@ def read(path, signature):
     return meta, arrays
 
 
-class RecordingController(Controller):
+class RecordEndpoint:
     """Send the exact scored state over the existing private physics pipe."""
 
     def __init__(self, *args, endpoint=None):
@@ -67,10 +67,8 @@ class RecordingController(Controller):
         mj = np.empty(mujoco.mj_stateSize(self.model, INTEGRATION))
         mujoco.mj_getState(self.model, self.data, mj, INTEGRATION)
         ticks = self.prior_ticks + self.tick
-        n = min(ticks, len(self.history))
-        indices = np.arange(self.tick-n, self.tick) % len(self.history)
         arrays = dict(integration=mj, drive=self.sim.q.copy(), velocity=self.sim.qd.copy(),
-                      target=self.target.copy(), history=self.history[indices])
+                      target=self.target.copy())
         for name in ("joint_q", "joint_qd", "body_q", "body_qd"):
             arrays[name] = getattr(self.sim.a, name).numpy().copy()
         job = None
@@ -80,10 +78,11 @@ class RecordingController(Controller):
             # A path can span thousands of ticks. Transfer it once per motion or retreat.
             if self.job["path"] is not self.sent_path:
                 self.sent_path = self.job["path"]
-                arrays.update(path=self.sent_path, path_velocity=self.job["velocity"])
+                arrays["path"] = self.sent_path
+                if "velocity" in self.job:
+                    arrays["path_velocity"] = self.job["velocity"]
         state = row["state"]
         meta = dict(tick=self.tick, total_ticks=ticks, step=self.step, job=job,
-                    previous_force=self.previous_force, force=self.force,
                     contacts=[state["left_contact"], state["right_contact"]])
         row["endpoint"] = meta, arrays
         return row
@@ -95,15 +94,12 @@ class RecordingController(Controller):
         self.sim.q[:] = arrays["drive"]
         self.sim.qd[:] = arrays["velocity"]
         self.target[:] = arrays["target"]
-        self.arm.read()
         self.prior_ticks = meta["total_ticks"]
-        self.force, self.previous_force = meta["force"], meta["previous_force"]
-        self.initial_contacts = {name for name, on in zip(self.fingers.values(), meta["contacts"]) if on}
-        n = min(self.prior_ticks, len(self.history))
-        if n:
-            self.history[-n:] = arrays["history"]
+        self.initial_contacts = {name for name, on in zip(dict.fromkeys(self.fingers.values()), meta["contacts"], strict=True) if on}
         if meta["job"]:
-            self.job = dict(meta["job"], path=arrays["path"], velocity=arrays["path_velocity"])
+            self.job = dict(meta["job"], path=arrays["path"])
+            if "path_velocity" in arrays:
+                self.job["velocity"] = arrays["path_velocity"]
             self.mark("motion.begin", step=self.step, tool=self.job["tool"], resumed=True)
 
     def touching(self):
@@ -112,13 +108,6 @@ class RecordingController(Controller):
             return self.initial_contacts
         return super().touching()
 
-    def retreat_targets(self, knots):
-        # The segment clock starts at zero. Include pre-cut samples for an early stall.
-        extra = min(self.prior_ticks, len(self.history) - self.tick)
-        if extra > 0:
-            knots = np.vstack((knots, self.history[-extra:][::-1]))
-        return super().retreat_targets(knots)
-
     def mark(self, event, **data):
         if event == "motion.backtrack" and self.prior_ticks:
             data["source_tick"] = max(-self.prior_ticks, self.tick - len(self.history))
@@ -126,3 +115,29 @@ class RecordingController(Controller):
         if self.step == 0 and event.startswith("motion."):
             event = "continuation." + event
         return super().mark(event, **data)
+
+
+class RecordingController(RecordEndpoint, Controller):
+    def snapshot(self):
+        row = super().snapshot()
+        meta, arrays = row["endpoint"]
+        n = min(meta["total_ticks"], len(self.history))
+        indices = np.arange(self.tick-n, self.tick) % len(self.history)
+        arrays["history"] = self.history[indices]
+        meta.update(previous_force=self.previous_force, force=self.force)
+        return row
+
+    def restore(self, meta, arrays):
+        super().restore(meta, arrays)
+        self.arm.read()
+        self.force, self.previous_force = meta["force"], meta["previous_force"]
+        n = min(self.prior_ticks, len(self.history))
+        if n:
+            self.history[-n:] = arrays["history"]
+
+    def retreat_targets(self, knots):
+        # The segment clock starts at zero. Include pre-cut samples for an early stall.
+        extra = min(self.prior_ticks, len(self.history) - self.tick)
+        if extra > 0:
+            knots = np.vstack((knots, self.history[-extra:][::-1]))
+        return super().retreat_targets(knots)

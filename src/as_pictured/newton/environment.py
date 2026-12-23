@@ -1,4 +1,4 @@
-"""Live Newton + ViewerRTX episode using the standard SimpleRUA supervisor."""
+"""Live Newton episode using the standard SimpleRUA supervisor."""
 
 from dataclasses import replace
 from functools import partial
@@ -24,6 +24,7 @@ from .world import ARMATURE, FINGER_STIFFNESS, World
 
 class NewtonEpisode(AsPictured):
     controller = checkpoint.RecordingController
+    warmup = 40
     load = staticmethod(load)
 
     def __init__(self, task_id, assets, *, mark=lambda _: None, set_b=False):
@@ -38,46 +39,50 @@ class NewtonEpisode(AsPictured):
         elif "set_b" in scene:
             raise ValueError("Set B export requires --set-b")
         self.set_b = scene.get("set_b")
+        self.trace = self.last_report = self.endpoint = None
+        self.camera = None
+        try:
+            self.setup(task, folder, mark)
+        except BaseException:
+            self.close()
+            raise
+
+    def setup(self, task, folder, mark):
         rig = json.loads((folder / "rig.json").read_text())
         self.gripper = DEFAULT_GRIPPER
         width = GRIPPERS[self.gripper]
         self.scorer = Scorer.from_task(task.directory, max_width=width)
-        self.trace = self.last_report = self.endpoint = None
         mark("world")
         self.world = w = World(folder, ground_color=.94)
         self.camera = RTX(w, pbr=True, mark=mark)
-        try:
-            mark("goal_settle")
-            goal = self.still("goal")
-            mark("start_settle")
-            start = self.still("start")
-            self.spec = TaskSpec(task_id, self.instruction, rig["robot"], start, CAMERA_HZ, goal,
-                                 metadata=dict(simulator="newton", renderer="ViewerRTX", gripper=self.gripper,
-                                               max_width=width, physics_hz=PHYSICS_HZ, camera_hz=CAMERA_HZ,
-                                               contact_physics=dict(solver="SolverMuJoCo", timestep_s=DT,
-                                                                    substeps=2, wrist_limit_n=WRIST_LIMIT_N,
-                                                                    armature_kg_m2=ARMATURE,
-                                                                    path="cubic_hermite_500hz_v2",
-                                                                    finger_stiffness_n_m=FINGER_STIFFNESS,
-                                                                    friction_mix=FRICTION_MIX.name,
-                                                                    solimp_d0=CONTACT_ONSET,
-                                                                    solimp_midpoint=CONTACT_MIDPOINT,
-                                                                    impratio=IMPEDANCE_RATIO,
-                                                                    noslip_iterations=NOSLIP_ITERATIONS,
-                                                                    noslip_tolerance=NOSLIP_TOLERANCE,
-                                                                    tcp_approach_m_s=APPROACH_SPEED,
-                                                                    tcp_approach_height_m=APPROACH_HEIGHT,
-                                                                    wrist_approach_m_s=WRIST_APPROACH_SPEED,
-                                                                    braking_m_s2=BRAKING_ACCELERATION,
-                                                                    link5_hulls=3,
-                                                                    joint_accel_rad_s2=ACCELERATION.tolist(),
-                                                                    joint_jerk_rad_s3=JERK.tolist(),
-                                                                    backtrack_ticks=BACKTRACK_TICKS),
-                                               time_limit_s=self.scorer.limit, joint_names=rig["joint_names"],
-                                               pose_trace_version=2, host_timing=2, revalidate_static_frames=True))
-        except BaseException:
-            self.close()
-            raise
+        mark("goal_settle")
+        goal = self.still("goal")
+        mark("start_settle")
+        start = self.still("start")
+        self.spec = TaskSpec(folder.name, self.instruction, rig["robot"], start, CAMERA_HZ, goal,
+                             metadata=dict(simulator="newton", renderer="ViewerRTX", gripper=self.gripper,
+                                           max_width=width, physics_hz=PHYSICS_HZ, camera_hz=CAMERA_HZ,
+                                           contact_physics=dict(solver="SolverMuJoCo", timestep_s=DT,
+                                                                substeps=2, wrist_limit_n=WRIST_LIMIT_N,
+                                                                armature_kg_m2=ARMATURE,
+                                                                path="cubic_hermite_500hz_v2",
+                                                                finger_stiffness_n_m=FINGER_STIFFNESS,
+                                                                friction_mix=FRICTION_MIX.name,
+                                                                solimp_d0=CONTACT_ONSET,
+                                                                solimp_midpoint=CONTACT_MIDPOINT,
+                                                                impratio=IMPEDANCE_RATIO,
+                                                                noslip_iterations=NOSLIP_ITERATIONS,
+                                                                noslip_tolerance=NOSLIP_TOLERANCE,
+                                                                tcp_approach_m_s=APPROACH_SPEED,
+                                                                tcp_approach_height_m=APPROACH_HEIGHT,
+                                                                wrist_approach_m_s=WRIST_APPROACH_SPEED,
+                                                                braking_m_s2=BRAKING_ACCELERATION,
+                                                                link5_hulls=3,
+                                                                joint_accel_rad_s2=ACCELERATION.tolist(),
+                                                                joint_jerk_rad_s3=JERK.tolist(),
+                                                                backtrack_ticks=BACKTRACK_TICKS),
+                                           time_limit_s=self.scorer.limit, joint_names=rig["joint_names"],
+                                           pose_trace_version=2, host_timing=2, revalidate_static_frames=True))
 
     def configure_endpoint(self, path, seconds):
         self.signature = checkpoint.identity(self.directory, self.spec.metadata["contact_physics"])
@@ -85,10 +90,11 @@ class NewtonEpisode(AsPictured):
             return
         source = checkpoint.read(path, self.signature)
         meta, arrays = source
-        self.controller = partial(checkpoint.RecordingController, endpoint=source)
+        self.controller = partial(self.controller, endpoint=source)
         q = arrays["joint_q"]
-        self.world.place(q[:9], dict(zip(self.world.slots, q[9:].reshape(-1, 7), strict=True)))
-        for _ in range(40):
+        n = len(self.world.meta["home"])
+        self.world.place(q[:n], dict(zip(self.world.slots, q[n:].reshape(-1, 7), strict=True)))
+        for _ in range(self.warmup):
             start = self.camera.rgb()
         self.scorer.limit = seconds
         self.spec.metadata.update(time_limit_s=seconds, continuation=dict(
@@ -110,7 +116,9 @@ class NewtonEpisode(AsPictured):
         meta, arrays = sample.pop("endpoint")
         if meta["job"] and "path" not in arrays:
             previous = self.endpoint[1]
-            arrays.update(path=previous["path"], path_velocity=previous["path_velocity"])
+            arrays["path"] = previous["path"]
+            if "path_velocity" in previous:
+                arrays["path_velocity"] = previous["path_velocity"]
         self.endpoint = meta, arrays
         self.endpoint_seconds = seconds
         return result
@@ -121,7 +129,7 @@ class NewtonEpisode(AsPictured):
     def still(self, layout):
         w = self.world
         w.place(w.meta["home"], w.meta[layout])
-        for _ in range(40):
+        for _ in range(self.warmup):
             rgb = self.camera.rgb()
         return rgb
 

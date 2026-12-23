@@ -1,4 +1,4 @@
-"""Build a Newton model with an articulated Linear140 and the original convex parts."""
+"""Build a Newton model with the selected robot and the original convex parts."""
 
 import json
 
@@ -99,24 +99,7 @@ class World:
         bodies = self.meta["bodies"]
         b = nt.ModelBuilder()
         nt.solvers.SolverMuJoCo.register_custom_attributes(b)
-        b.add_urdf(
-            str(folder / "panda.urdf"),
-            xform=xf(bodies["panda_link0"]["pose"]),
-            floating=False,
-            collapse_fixed_joints=False,
-            # The URDF only declares joints. Collision shapes are added below.
-            enable_self_collisions=False,
-        )
-        self.links = {label.split("/")[-1]: i for i, label in enumerate(b.body_label)}
-        assert len(b.joint_q) == 9
-        b.custom_attributes["mujoco:gravcomp"].values.update(dict.fromkeys(self.links.values(), 1.0))
-        b.joint_q[:] = self.meta["home"]
-        b.joint_target_q[:] = b.joint_q
-        b.joint_armature[:7] = [ARMATURE] * 7
-        b.joint_target_ke[:] = [1500.0] * 7 + [FINGER_STIFFNESS] * 2
-        b.joint_target_kd[:] = [85.0] * 7 + [20.0] * 2
-        b.joint_effort_limit[:] = [87.0] * 4 + [12.0] * 3 + [10.0] * 2
-        b.joint_target_mode[:] = [int(nt.JointTargetMode.POSITION_VELOCITY)] * 9
+        self.add_robot(b, bodies, render)
         self.slots = list(self.meta["start"])
         self.ids = {}
         for name, data in bodies.items():
@@ -160,6 +143,26 @@ class World:
         assert np.allclose(
             actual[list(self.ids.values()), :3], np.array(list(self.meta["start"].values()))[:, :3], atol=1e-5
         )
+
+    def add_robot(self, b, bodies, render):
+        b.add_urdf(
+            str(self.folder / "panda.urdf"),
+            xform=xf(bodies["panda_link0"]["pose"]),
+            floating=False,
+            collapse_fixed_joints=False,
+            # The URDF only declares joints. Collision shapes are added below.
+            enable_self_collisions=False,
+        )
+        self.links = {label.split("/")[-1]: i for i, label in enumerate(b.body_label)}
+        assert len(b.joint_q) == 9
+        b.custom_attributes["mujoco:gravcomp"].values.update(dict.fromkeys(self.links.values(), 1.0))
+        b.joint_q[:] = self.meta["home"]
+        b.joint_target_q[:] = b.joint_q
+        b.joint_armature[:7] = [ARMATURE] * 7
+        b.joint_target_ke[:] = [1500.0] * 7 + [FINGER_STIFFNESS] * 2
+        b.joint_target_kd[:] = [85.0] * 7 + [20.0] * 2
+        b.joint_effort_limit[:] = [87.0] * 4 + [12.0] * 3 + [10.0] * 2
+        b.joint_target_mode[:] = [int(nt.JointTargetMode.POSITION_VELOCITY)] * 9
 
     def place(self, q, poses):
         coords = np.concatenate([q, *[poses[s] for s in self.slots]]).astype(np.float32)
