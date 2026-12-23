@@ -14,7 +14,7 @@ from as_pictured.newton.startup import open_episode
 
 class TestNewtonStartup(TestCase):
     def test_phase_order_and_cache_overrides(self):
-        def build(task, assets, *, mark):
+        def build(task, assets, *, mark, set_b):
             mark("world")
             mark("ovrtx_init")
             return (task, assets)
@@ -37,7 +37,7 @@ class TestNewtonStartup(TestCase):
                 open_episode("test", "assets", trace)
 
     def test_failure_preserves_last_started_phase(self):
-        def fail(task, assets, *, mark):
+        def fail(task, assets, *, mark, set_b):
             mark("ovrtx_init")
             self.assertIn("ovrtx_init", trace.read_text())
             raise RuntimeError("renderer failed")

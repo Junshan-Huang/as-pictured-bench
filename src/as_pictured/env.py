@@ -12,7 +12,7 @@ from simple_rua_envs.panda.scene import SceneObject, create_scene, create_table
 
 from .calibration import add_calibration
 from .scoring import Scorer
-from .sources.organizeit import BASE_SIDE_MM, OrganizeItSource, assets_for
+from .sources.organizeit import BASE_SIDE_MM, OrganizeItSource, asset_root, assets_for
 
 
 def spawn(scene, directory, asset, slot):
@@ -94,7 +94,7 @@ class AsPictured(OrganizeIt):
         if scene.physx_system.config.enable_pcm != enable_pcm:
             raise RuntimeError("PhysX did not apply the requested PCM setting")
         table = start["table"]
-        texture = directory.parents[1] / "assets/textures/table" / start["table_texture"]
+        texture = asset_root(directory) / "assets/textures/table" / start["table_texture"]
         material = table_material(texture, table["length"], table["width"])
         create_table(scene, **table, material=material)
         objects = {}
@@ -142,6 +142,6 @@ class AsPictured(OrganizeIt):
                           reason="Time limit" if r.timed_out else None)
 
 
-def make(task_id=None, *, gripper=DEFAULT_GRIPPER, camera_hz=CAMERA_HZ, time_limit_s=None):
-    task = OrganizeItSource().task(task_id or "oi_0777")
+def make(task_id=None, *, gripper=DEFAULT_GRIPPER, camera_hz=CAMERA_HZ, time_limit_s=None, set_b=False):
+    task = OrganizeItSource().task(task_id or "oi_0777", set_b=set_b)
     return AsPictured(task.directory, gripper, camera_hz=camera_hz, time_limit_s=time_limit_s)

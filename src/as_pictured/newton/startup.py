@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 
 
-def open_episode(task, assets, trace):
+def open_episode(task, assets, trace, *, set_b=False):
     """Record phase boundaries immediately, including the wait before the first image."""
     with trace.open("x", buffering=1) as stream:
         def mark(phase, **fields):
@@ -22,7 +22,7 @@ def open_episode(task, assets, trace):
                      warp_cache_override=os.environ.get("WARP_CACHE_PATH"))
         try:
             from .environment import NewtonEpisode
-            episode = NewtonEpisode(task, assets, mark=mark)
+            episode = NewtonEpisode(task, assets, mark=mark, set_b=set_b)
         except Exception as exc:
             mark("error", exception=type(exc).__name__)
             raise
@@ -34,11 +34,12 @@ def open_episode(task, assets, trace):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", required=True)
+    parser.add_argument("--set-b", action="store_true")
     parser.add_argument("--newton-assets", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True)
-    env = open_episode(args.task, args.newton_assets, args.output / "newton_startup.jsonl")
+    env = open_episode(args.task, args.newton_assets, args.output / "newton_startup.jsonl", set_b=args.set_b)
     try:
         from simple_rua.runner import save_images
         save_images(env.spec, args.output)

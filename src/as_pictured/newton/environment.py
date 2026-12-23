@@ -18,6 +18,7 @@ from .controller import (ACCELERATION, APPROACH_HEIGHT, APPROACH_SPEED, BRAKING_
 from .dynamics import (CONTACT_MIDPOINT, CONTACT_ONSET, DT, FRICTION_MIX, IMPEDANCE_RATIO,
                        NOSLIP_ITERATIONS, NOSLIP_TOLERANCE)
 from .rtx import RTX
+from .set_b import verify_export, verify_poses
 from .world import ARMATURE, FINGER_STIFFNESS, World
 
 
@@ -25,12 +26,18 @@ class NewtonEpisode(AsPictured):
     controller = checkpoint.RecordingController
     load = staticmethod(load)
 
-    def __init__(self, task_id, assets, *, mark=lambda _: None):
+    def __init__(self, task_id, assets, *, mark=lambda _: None, set_b=False):
         if not hasattr(AsPictured, "render_sample"):
             raise RuntimeError("Newton requires SimpleRUA with Panda controller and renderer hooks")
         mark("task")
-        task = OrganizeItSource().task(task_id)
+        task = OrganizeItSource().task(task_id, set_b=set_b)
         self.directory = folder = assets / task_id
+        scene = json.loads((folder / "scene.json").read_text())
+        if set_b:
+            verify_export(task.directory, scene)
+        elif "set_b" in scene:
+            raise ValueError("Set B export requires --set-b")
+        self.set_b = scene.get("set_b")
         rig = json.loads((folder / "rig.json").read_text())
         self.gripper = DEFAULT_GRIPPER
         width = GRIPPERS[self.gripper]
@@ -93,6 +100,12 @@ class NewtonEpisode(AsPictured):
         self.spec = replace(self.spec, start=start, instruction=instruction + self.instruction)
 
     def evaluate(self, sample, seconds):
+        if self.set_b and self.endpoint is None:
+            if sample["tick"] != 0:
+                raise ValueError("Missing Newton initial sample")
+            if "continuation" not in self.spec.metadata:
+                poses = {k: np.asarray(v)[[0, 1, 2, 4, 5, 6, 3]] for k, v in sample["poses"].items()}
+                verify_poses(poses, self.world.meta["start"], "Set B tick 0")
         result = super().evaluate(sample, seconds)
         meta, arrays = sample.pop("endpoint")
         if meta["job"] and "path" not in arrays:

@@ -9,7 +9,7 @@ from statistics import mean, median
 from . import ROOT
 from .agents import HARNESSES
 from .scoring import CONFIG, Scorer, match_scores
-from .sources.organizeit import OrganizeItSource, SYMMETRIES
+from .sources.organizeit import OrganizeItSource, SET_B_DIGEST, SYMMETRIES
 from .trajectory import samples
 
 
@@ -83,7 +83,9 @@ def audit(run, *, objects=None, rescore_dir=None, newton=False):
         raise ValueError(f"Incorrect Newton renderer metadata in {run}")
     if any(meta[k] != invocation[k] for k in ("agent", "model", "effort", "task")):
         raise ValueError(f"Wrong invocation in {run}")
-    directory = OrganizeItSource().task(meta["task"]).directory
+    if "set_b" in meta and meta["set_b"] != SET_B_DIGEST:
+        raise ValueError("Unknown Set B definition")
+    directory = OrganizeItSource().task(meta["task"], set_b="set_b" in meta).directory
     width = invocation["metadata"]["max_width"]
     s = Scorer.from_task(directory, max_width=width)
     original = Scorer.from_task(directory, max_width=width, policy=meta.get("scoring_policy"), **snapshot)

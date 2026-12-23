@@ -87,6 +87,9 @@ def run(args, *, test_url=None):
         options(agent, args.model, args.effort)
     newton = getattr(args, "newton_assets", None)
     label = f"{args.task}-{agent}" + ("-fixture" if test_url else "")
+    set_b = getattr(args, "set_b", False)
+    if set_b and not newton:
+        raise ValueError("--set-b requires a matching --newton-assets export")
     resume = getattr(args, "resume_from", None)
     extra = getattr(args, "extra_seconds", None)
     if (resume and not newton) or (extra is not None and (not resume or extra <= 0)):
@@ -102,7 +105,7 @@ def run(args, *, test_url=None):
         driver = None
         if newton:
             from .newton.startup import open_episode
-            env = open_episode(args.task, newton, out / "trace/newton_startup.jsonl")
+            env = open_episode(args.task, newton, out / "trace/newton_startup.jsonl", set_b=set_b)
         elif profile_path:
             from simple_rua.recording.target import Camera
             from simple_rua_envs.panda.target import Profile, TargetPanda
@@ -131,6 +134,8 @@ def run(args, *, test_url=None):
         if newton:
             meta.update(experimental=True, simulator="newton", renderer="ViewerRTX",
                         endpoint="trace/endpoint.npz")
+            if set_b:
+                meta["set_b"] = env.set_b
             if resume:
                 meta.update(continuation=env.spec.metadata["continuation"], time_limit_s=env.scorer.limit)
         if driver:
@@ -178,6 +183,7 @@ def main(argv=None):
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--newton-assets", type=Path, help="Run Newton + RTX with exported task folders")
     backend.add_argument("--target-profile", type=Path, help="Opt into experimental serial T execution")
+    parser.add_argument("--set-b", action="store_true", help="Require the approved Set B scene pair")
     parser.add_argument("--resume-from", type=Path, help="Start a separate Newton continuation from endpoint.npz")
     parser.add_argument("--extra-seconds", type=int, help="Continuation time budget (default 600 s)")
     parser.add_argument("--policy", help="Scripted module:function")

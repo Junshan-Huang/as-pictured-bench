@@ -17,6 +17,7 @@ from simple_rua_envs.panda.robot import PANDA, observe
 
 from as_pictured import ROOT
 from as_pictured.env import make
+from as_pictured.sources.organizeit import SET_B_DIGEST
 
 
 def pose(p):
@@ -192,9 +193,11 @@ def robot(path):
     xml.write(path)
 
 
-def export(task, out, episode, frames):
-    out.mkdir(parents=True, exist_ok=True)
-    e = make(task)
+def export(task, out, episode, frames, *, set_b=False):
+    if set_b and episode:
+        raise ValueError("Set B requires fresh layouts without recorded poses")
+    out.mkdir(parents=True, exist_ok=not set_b)
+    e = make(task, set_b=set_b)
     objects = e.scene.objects
 
     def poses():
@@ -242,6 +245,10 @@ def export(task, out, episode, frames):
             objects[i["slot"]].set_pose(sapien.Pose(np.array(i["transform"])))
     start = poses()
     meta = {"bodies": info, "goal": goal, "start": start, "home": e.arm.qpos.tolist()}
+    if set_b:
+        from as_pictured.newton.set_b import verify_export
+        meta.update(set_b=SET_B_DIGEST, asset_ids={i["slot"]: i["asset_id"] for i in items})
+        verify_export(e.directory, meta)
     (out / "scene.json").write_text(json.dumps(meta, indent=2))
     Image.fromarray(observe(e.scene.scene, e.camera)).save(out / "sapien_start.png")
     if rows:
@@ -267,7 +274,8 @@ def export(task, out, episode, frames):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("output", type=Path)
-    p.add_argument("--recordings", type=Path, help="One model directory from Set B")
+    p.add_argument("--set-b", action="store_true", help="Export the approved reorientation layouts")
+    p.add_argument("--recordings", type=Path, help="Historical OrganizeIt recordings")
     p.add_argument("--frames", type=int, default=300)
     p.add_argument(
         "--task",
@@ -278,4 +286,4 @@ if __name__ == "__main__":
     ep = None
     if a.recordings:
         ep = a.recordings / (a.recordings / (a.task + ".done")).read_text().strip()
-    export(a.task, a.output / a.task, ep, a.frames)
+    export(a.task, a.output / a.task, ep, a.frames, set_b=a.set_b)

@@ -1,8 +1,24 @@
 # OrganizeIt in Newton
 
-> The commands below use the original OrganizeIt layouts. For Task Set B, follow the [approved layout and preflight checks](../../docs/set_b.md) before calling a model. Matching scene IDs alone cannot establish the initial or goal poses.
+> Commands without `--set-b` use the original OrganizeIt layouts. For Task Set B, follow the [approved layout and preflight checks](../../docs/set_b.md) before calling a model. Matching scene IDs alone cannot establish the initial or goal poses.
 
 This experiment builds the eight original OrganizeIt scenes with the articulated Panda, Linear140 fingers, table, pedestal and free rigid objects. The CLI opts into Newton with `--newton-assets`. Official SAPIEN scores and the default backend stay unchanged. The runtime uses standalone Newton 1.9.0, without Isaac Sim.
+
+## Reviewed Set B
+
+Pass `--set-b` both when exporting into a fresh folder and when launching. This checks the definition digest, all asset IDs and both layouts. The first worker sample is checked before the harness starts. The scorer and offline audit read the reviewed goal, including the shifted lamp. Historical unmarked runs retain their original scoring inputs.
+
+After the environment setup below, prepare and inspect all eight tasks with no model calls.
+
+```bash
+while read -r task; do
+    .venv/bin/python scripts/newton/export.py "$out/set-b" --set-b --task "$task" </dev/null
+    "$py" scripts/newton/physics.py "$out/set-b/$task" "$out/rest" --seconds 8 </dev/null
+    "$py" -m as_pictured.newton.startup --set-b --newton-assets "$out/set-b" --task "$task" --output "$out/review/$task" </dev/null
+done < configs/organizeit_set_b/selected.txt
+```
+
+For a full pipeline probe, add `--set-b` to the scripted CLI run and use `--newton-assets "$out/set-b"`. Use the same flags when continuing a Set B snapshot.
 
 ## Live Newton + RTX run
 

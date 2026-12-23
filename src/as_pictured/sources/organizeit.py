@@ -4,6 +4,7 @@ Start = messy.json, goal = tidy.json (the human-authored tidy layout, rendered
 from the same fixed camera by SimpleRUA). Splits live in splits/organizeit_*.txt.
 """
 import csv
+from hashlib import sha256
 import json
 import tomllib
 from pathlib import Path
@@ -12,6 +13,8 @@ from .. import ROOT
 from .base import Task
 
 DATASET = ROOT / "data/raw/OrganizeIt-Dataset"   # TODO: read configs/paths.toml
+SET_B = ROOT / "configs/organizeit_set_b"
+SET_B_DIGEST = "d68b387f6970770bbc55aeb7240aa1b181d484d06fc8a642215c451dcfb6000a"
 INDEX = DATASET / "metadata/scene_index.csv"
 _ASSETS = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())
 _SCORING = tomllib.loads((ROOT / "configs/organizeit_scoring.toml").read_text())
@@ -36,9 +39,21 @@ class OrganizeItSource:
         with (dataset / "metadata/scene_index.csv").open(encoding="utf-8-sig", newline="") as file:
             self.index = {r["id"]: r for r in csv.DictReader(file)}
 
-    def task(self, task_id):
+    def task(self, task_id, *, set_b=False):
         row = self.index[task_id]
-        return Task(task_id, self.name, self.dataset / "organize_it_dataset" / task_id,
+        layouts = self.dataset
+        if set_b:
+            manifest = (SET_B / "SHA256SUMS").read_bytes()
+            if sha256(manifest).hexdigest() != SET_B_DIGEST:
+                raise ValueError("Wrong Set B manifest")
+            for line in manifest.decode().splitlines():
+                digest, name = line.split()
+                if sha256((SET_B / name).read_bytes()).hexdigest() != digest:
+                    raise ValueError(f"Set B layout mismatch: {name}")
+            if task_id not in (SET_B / "selected.txt").read_text().splitlines():
+                raise ValueError(f"Not a Set B task: {task_id}")
+            layouts = SET_B
+        return Task(task_id, self.name, layouts / "organize_it_dataset" / task_id,
                     meta=dict(row, objects=int(row["objects"])))
 
     def tasks(self, split="organizeit_v1"):
@@ -46,9 +61,13 @@ class OrganizeItSource:
         return [self.task(i) for i in ids]
 
 
+def asset_root(directory):
+    return DATASET if directory.parents[1] == SET_B else directory.parents[1]
+
+
 def assets_for(directory, items, *, symmetries=SYMMETRIES, yaw_periods=None):
     """Resolve native OrganizeIt meshes for SimpleRUA without the generation stack."""
-    root = directory.parents[1] / "asset_library"
+    root = asset_root(directory) / "asset_library"
     sources = json.loads((root / "catalog.json").read_text())["source_roots"]
     index = {a["asset_id"]: root / a["asset_json"]
              for a in json.loads((root / "assets.json").read_text())["assets"]}

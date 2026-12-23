@@ -14,7 +14,12 @@ from as_pictured.sources.organizeit import OrganizeItSource
 
 
 def check(folder, out, seconds):
-    scorer = Scorer.from_task(OrganizeItSource().task(folder.name).directory)
+    from as_pictured.newton.set_b import verify_export
+    scene = json.loads((folder / "scene.json").read_text())
+    task = OrganizeItSource().task(folder.name, set_b="set_b" in scene)
+    if "set_b" in scene:
+        verify_export(task.directory, scene)
+    scorer = Scorer.from_task(task.directory)
     for which in ["start", "goal"]:
         sim = Dynamics(folder)
         w = sim.world
