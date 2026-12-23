@@ -124,6 +124,6 @@ if __name__ == "__main__":
     a.add_argument("folder", type=Path)
     a.add_argument("episode", type=Path)
     a.add_argument("out", type=Path)
-    a.add_argument("--backend", choices=["warp", "rtx"])
+    a.add_argument("--backend", choices=["warp", "optix", "rtx"])
     args = a.parse_args()
     run(args.folder, args.episode, args.out, args.backend)

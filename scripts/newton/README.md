@@ -42,3 +42,26 @@ For stills and dynamics alone, omit `--recordings` in the export and skip the ti
 - The rest test advances five seconds of independent dynamics from each initial and target layout. It checks the shared Set B scorer. NPZ files contain every step in simulation order, nine robot coordinates then one xyz + xyzw pose per slot in scene.json start order. The last column of camera.csv counts individual frames above 1000/30 ms. FPS is total frames divided by total time.
 - Newton uses SolverMuJoCo on CPU at 2 ms with multiple contact points, friction including rolling and torsion, and zero proximity gap. This is a tuned contact model. PhysX uses the benchmark's 4 ms step. All 63 target instances should still pass after five seconds. No objects are pinned. The test does not establish general superiority or cover deformables.
 - The grasp test interpolates seven measured joints as servo references and ramps gripper targets for the first six actions in oi_0930. Long agent pauses are trimmed. All object motion and finger positions are solved. The recorded pick frame costs include 16 or 17 physics steps and one GPU render. Encoding runs afterward. This checks a manipulation primitive. The live agent interface, inverse kinematics, force protection, time accounting and full rollouts still use the production stack.
+
+## Standalone OptiX on R580
+
+Newton 1.9 added the experimental OptiX backend for SensorCamera. The upstream bindings require a newer OptiX runtime than driver 580.196.07 provides. For the rigid Set B camera, build private SDK 9.0 wheels once on Linux x86_64 with Bash, uv, Python 3.12 development headers, curl and g++. The build downloads pinned NVIDIA sources and CUDA development packages. Keep the same Python ABI and compatible glibc and libstdc++ on the target. No system CUDA toolkit or Isaac Sim installation is needed.
+
+```bash
+build=output/$(date +%y%m%d-%H%M%S)-optix90
+bash scripts/newton/build_optix90.sh "$build"
+```
+
+Copy the two wheels together to each compatible host. Set DIST to their directory and ASSETS to the directory of exported scenes. The install uses uv and downloads the CUDA 12 build of Warp 1.20.1 and the simulator dependencies. Use a fresh Warp cache for this build.
+
+```bash
+set -eu
+out=output/$(date +%y%m%d-%H%M%S)-optix90-run
+bash scripts/newton/install_optix90.sh "$DIST" "$out"
+export TMPDIR="$PWD/$out/tmp" WARP_CACHE_PATH="$PWD/$out/tmp/warp" XDG_CACHE_HOME="$PWD/$out/tmp/cache"
+for folder in "$ASSETS"/oi_*; do
+    "$out/env/bin/python" scripts/newton/camera.py "$folder" "$out/optix" --backend optix --samples 4
+done
+```
+
+Use `--backend warp` in the same environment for the software BVH reference. Both SensorCamera paths use the same lighting and shadows. The separate ViewerRTX renderer requires the full environment above. The SDK 9.0 adaptation disables cluster builds and cooperative vectors, and forces fresh hit barycentrics per subsample to preserve texture coordinates. Validate start, goal and motion stills against Warp when changing the toolchain. The private wheels cover this camera experiment only.
