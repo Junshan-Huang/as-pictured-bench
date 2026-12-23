@@ -51,3 +51,7 @@
 [newton_ring_mm]
 "robotwin:urdf:tape:003" = { inner_radius = 38.0, outer_radius = 46.5, height = 13.4 }
 "robotwin:urdf:tape:004" = { inner_radius = 37.8, outer_radius = 43.2, height = 13.5 }
+
+# Preserve the through-hole in the Newton export of this beveled XZ board.
+[newton_collision]
+"poly_pizza:glb:cutting_board:milkandbanana_eyGrmZeG0C" = "board"

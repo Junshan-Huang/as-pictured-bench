@@ -132,3 +132,13 @@ ASP_NEWTON_ASSETS="$out/live" ASP_NEWTON_RINGS="$out/live" "$py" -m unittest dis
 ```
 
 The probe drops a vertical marker through each bore and uses one finger to push each free roll. Short waypoints keep approach speed down. A fast sweep can cross 50 N at the rim and trigger the normal retreat.
+
+## Cutting board handle
+
+The original single convex shape covers the triangular hole visible in the board. For the board listed under `newton_collision`, the exporter merges planar top triangles into convex patches and includes the corresponding lower face and rim vertices. The material, mass, inertia and visual mesh stay unchanged. Re-export oi_0326 and oi_0271 to get the open handle. Previously exported scenes keep their original collision shapes.
+
+```bash
+ASP_NEWTON_BOARDS="$out/live" "$py" -m unittest discover -s tests -p test_newton.py
+```
+
+The test lowers an open gripper through the handle and then repeats the descent over solid material. Only the second descent should trigger a retreat.

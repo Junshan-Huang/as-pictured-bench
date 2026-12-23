@@ -184,6 +184,34 @@ class TestNewton(unittest.TestCase):
         np.testing.assert_allclose(p.measure()["xyz"], points[-1][:3], atol=.001)
 
 
+@unittest.skipUnless(os.getenv("ASP_NEWTON_BOARDS"), "needs both exported board scenes")
+class TestBoard(unittest.TestCase):
+    def test_finger_through_handle_but_not_board(self):
+        from as_pictured.newton.controller import Controller, load
+
+        for task in ("oi_0326", "oi_0271"):
+            with self.subTest(task=task):
+                p = Controller(load(Path(os.environ["ASP_NEWTON_BOARDS"]) / task), "linear140",
+                               SimpleNamespace(send=lambda _: None), None, threading.Event())
+                w = p.sim.world
+                poses = {k: np.r_[-2.-i, 1., .1, v[3:]] for i, (k, v) in enumerate(w.meta["start"].items())}
+                # Board pose and 26 mm grasp from oi_0326. One finger enters
+                # the triangular hole, the other descends outside the board.
+                poses["cutting_board-1-1"] = [.20032, -.12694, .74346, .69917, .1056, .1056, .69917]
+                w.place(w.meta["home"], poses)
+                with p.lock:
+                    def run(tool, **kwargs):
+                        job = p.submit(tool, kwargs)
+                        while p.job:
+                            p.advance()
+                        return job["result"].motion
+
+                    run("gripper", width=.026)
+                    for x, expected in ((.043, "completed"), (.102, "stalled")):
+                        points = [[x, -.1094, z, 107.] for z in (.10, .030, .0125)]
+                        self.assertEqual(run("move_xyzyaw", points=points), expected)
+
+
 @unittest.skipUnless(os.getenv("ASP_NEWTON_RINGS"), "needs both exported tape scenes")
 class TestTape(unittest.TestCase):
     def test_open_bore_and_push(self):

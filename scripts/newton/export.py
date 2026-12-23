@@ -34,15 +34,46 @@ def ring_parts(inner_radius, outer_radius, height):
             for r in (inner_radius / 1000, outer_radius / 1000)
             for z in (-height / 2000, height / 2000)
         ], dtype=np.float32)
-        hull = ConvexHull(vertices)
-        faces = hull.simplices.copy()
-        a, b, c = vertices[faces].transpose(1, 0, 2)
-        reverse = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
-        faces[reverse] = faces[reverse, ::-1]
-        yield vertices, faces
+        yield vertices
 
 
-def save_body(out, ent, ring=None):
+def board_parts(vertices, faces):
+    """Preserve the rounded triangular handle in the flat XZ board."""
+    xz = vertices[:, [0, 2]]
+    top = vertices[:, 1] > vertices[:, 1].max() - 1e-6
+    patches = [xz[tri] for tri in faces if top[tri].all()]
+    if not patches:
+        raise ValueError("Missing planar top on the cutting board")
+    # Combine adjacent top triangles only if the convex union adds no area.
+    for i, patch in enumerate(patches):
+        j = i + 1
+        while j < len(patches):
+            other = patches[j]
+            merged = np.unique(np.vstack((patch, other)), axis=0)
+            if len(merged) == len(patch) + len(other) - 2 and np.isclose(
+                ConvexHull(merged).volume, ConvexHull(patch).volume + ConvexHull(other).volume,
+                rtol=1e-6, atol=1e-11,
+            ):
+                patch = merged
+                patches.pop(j)
+                j = i + 1
+            else:
+                j += 1
+        # Include both faces and the 1.1 mm bevel of the outside rim.
+        mask = np.linalg.norm(xz[:, None] - patch, axis=2).min(axis=1) < .0013
+        yield np.unique(vertices[mask], axis=0)
+
+
+def hull_faces(vertices):
+    hull = ConvexHull(vertices)
+    faces = hull.simplices.copy()
+    a, b, c = vertices[faces].transpose(1, 0, 2)
+    reverse = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
+    faces[reverse] = faces[reverse, ::-1]
+    return faces
+
+
+def save_body(out, ent, *, ring=None, collision_type=None):
     arrays = {}
 
     def put(a):
@@ -87,21 +118,31 @@ def save_body(out, ent, ring=None):
                 row["maps"] = maps
             visual.append(row)
     (body,) = [b for b in ent.components if hasattr(b, "collision_shapes")]
-    if ring:
-        mat = body.collision_shapes[0].physical_material
-        for vertices, faces in ring_parts(**ring):
-            collision.append(dict(pose=[0, 0, 0, 0, 0, 0, 1], mu=mat.dynamic_friction,
-                                  restitution=mat.restitution, vertices=put(vertices), faces=put(faces)))
-    for shape in (() if ring else body.collision_shapes):
-        mat = shape.physical_material
-        row = {"pose": pose(shape.local_pose), "mu": mat.dynamic_friction, "restitution": mat.restitution}
-        if hasattr(shape, "half_size"):
-            row.update(box=shape.half_size.tolist())
-        elif hasattr(shape, "radius"):
-            row.update(cylinder=[shape.radius, shape.half_length])
+    if ring or collision_type:
+        if collision_type == "board":
+            mesh, = visual
+            parts = board_parts(arrays[mesh["vertices"]], arrays[mesh["faces"]])
+            local_pose = mesh["pose"]
+        elif ring:
+            parts = ring_parts(**ring)
+            local_pose = [0, 0, 0, 0, 0, 0, 1]
         else:
-            row.update(vertices=put(shape.vertices * shape.scale), faces=put(shape.triangles))
-        collision.append(row)
+            raise ValueError(f"Unknown collision type {collision_type!r}")
+        mat = body.collision_shapes[0].physical_material
+        for vertices in parts:
+            collision.append(dict(pose=local_pose, mu=mat.dynamic_friction,
+                                  restitution=mat.restitution, vertices=put(vertices), faces=put(hull_faces(vertices))))
+    else:
+        for shape in body.collision_shapes:
+            mat = shape.physical_material
+            row = {"pose": pose(shape.local_pose), "mu": mat.dynamic_friction, "restitution": mat.restitution}
+            if hasattr(shape, "half_size"):
+                row.update(box=shape.half_size.tolist())
+            elif hasattr(shape, "radius"):
+                row.update(cylinder=[shape.radius, shape.half_length])
+            else:
+                row.update(vertices=put(shape.vertices * shape.scale), faces=put(shape.triangles))
+            collision.append(row)
     data = {"visual": visual, "collision": collision, "pose": pose(ent.pose)}
     if hasattr(body, "mass"):
         com = body.cmass_local_pose
@@ -135,11 +176,12 @@ def export(task, out, episode, frames):
     goal = poses()
     obs = observe(e.scene.scene, e.camera)
     Image.fromarray(obs).save(out / "sapien_goal.png")
-    rings = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())["newton_ring_mm"]
+    assets = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())
     items = json.loads((e.directory / "messy.json").read_text())["items"]
-    overrides = {i["slot"]: rings[i["asset_id"]] for i in items if i["asset_id"] in rings}
+    overrides = {i["slot"]: dict(ring=assets["newton_ring_mm"].get(i["asset_id"]),
+                                collision_type=assets["newton_collision"].get(i["asset_id"])) for i in items}
     info = {
-        ent.name: save_body(out, ent, overrides.get(ent.name))
+        ent.name: save_body(out, ent, **overrides.get(ent.name, {}))
         for ent in e.scene.scene.entities
         if ent.name != "ground" and ent.find_component_by_type(sapien.render.RenderBodyComponent)
     }
