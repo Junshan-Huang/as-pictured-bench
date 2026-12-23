@@ -85,6 +85,7 @@ def run(args, *, test_url=None):
     adapter = None if agent == "scripted" else HARNESSES[agent]
     if adapter:
         options(agent, args.model, args.effort)
+    newton = getattr(args, "newton_assets", None)
     label = f"{args.task}-{agent}" + ("-fixture" if test_url else "")
     resume = getattr(args, "resume_from", None)
     extra = getattr(args, "extra_seconds", None)
@@ -97,7 +98,6 @@ def run(args, *, test_url=None):
     for name in ("work", "obs", "trace", "video"):
         (out / name).mkdir(mode=0o700)
     profile_path = getattr(args, "target_profile", None)
-    newton = getattr(args, "newton_assets", None)
     with stack:
         driver = None
         if newton:
