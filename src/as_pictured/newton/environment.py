@@ -12,7 +12,8 @@ from ..scoring import Scorer
 from ..sources.organizeit import OrganizeItSource
 from .controller import (ACCELERATION, APPROACH_HEIGHT, APPROACH_SPEED, BRAKING_ACCELERATION,
                          JERK, WRIST_APPROACH_SPEED, Controller, load)
-from .dynamics import DT
+from .dynamics import (CONTACT_MIDPOINT, CONTACT_ONSET, DT, FRICTION_MIX, IMPEDANCE_RATIO,
+                       NOSLIP_ITERATIONS, NOSLIP_TOLERANCE)
 from .rtx import RTX
 from .world import ARMATURE, FINGER_STIFFNESS, World
 
@@ -48,6 +49,12 @@ class NewtonEpisode(AsPictured):
                                                                     armature_kg_m2=ARMATURE,
                                                                     path="cubic_hermite_500hz_v2",
                                                                     finger_stiffness_n_m=FINGER_STIFFNESS,
+                                                                    friction_mix=FRICTION_MIX.name,
+                                                                    solimp_d0=CONTACT_ONSET,
+                                                                    solimp_midpoint=CONTACT_MIDPOINT,
+                                                                    impratio=IMPEDANCE_RATIO,
+                                                                    noslip_iterations=NOSLIP_ITERATIONS,
+                                                                    noslip_tolerance=NOSLIP_TOLERANCE,
                                                                     tcp_approach_m_s=APPROACH_SPEED,
                                                                     tcp_approach_height_m=APPROACH_HEIGHT,
                                                                     wrist_approach_m_s=WRIST_APPROACH_SPEED,

@@ -51,11 +51,25 @@ The controller accepts waypoints at the same API and plans at 250 Hz. Within eac
 
 The arm uses the Panda joint limits from [libfranka 0.9.2](https://github.com/frankarobotics/libfranka/blob/0.9.2/include/franka/rate_limiting.h#L40-L61). We retain the benchmark's 10 rad/s² planning cap where it is more conservative, so joint 2 uses 7.5 rad/s². Planning reserves 1% of speed and 5% of acceleration for tracking error. These are reference limits. Contact impulses can produce larger measured accelerations. Measure those from successive joint velocities at 2 ms intervals. MuJoCo's internal acceleration field can differ from that finite difference under [implicit integration](https://mujoco.readthedocs.io/en/stable/computation/index.html#numerical-integration).
 
-Each rotary joint uses 0.1 kg·m² of reflected motor inertia, following [MuJoCo Menagerie's Panda](https://github.com/google-deepmind/mujoco_menagerie/blob/main/franka_emika_panda/panda.xml#L9). This is a simulation assumption. The linear fingers keep their original dynamics. Pinocchio computes inverse dynamics with zero gravity because the solver already compensates gravity. Each substep gets its own velocity target with feedforward for link dynamics, rotor inertia, joint damping and the position drive's lead. Torque limits, the 50 N wrist trigger and one retreat per interruption remain in force. Run metadata identifies this controller as `cubic_hermite_500hz_v2` in `contact_physics.path`.
+Each rotary joint uses 0.1 kg·m² of reflected motor inertia, following [MuJoCo Menagerie's Panda](https://github.com/google-deepmind/mujoco_menagerie/blob/main/franka_emika_panda/panda.xml#L9). This is a simulation assumption. The two linear fingers have their own drives. Pinocchio computes inverse dynamics with zero gravity because the solver already compensates gravity. Each substep gets its own velocity target with feedforward for link dynamics, rotor inertia, joint damping and the position drive's lead. Torque limits, the 50 N wrist trigger and one retreat per interruption remain in force. Run metadata identifies this controller as `cubic_hermite_500hz_v2` in `contact_physics.path`.
 
 A downward approach to the table has a separate duration estimate. The planner samples 65 poses on the normalized curve before solving the joint limits. Below 120 mm, the TCP descent speed target is 120 mm/s. The rigid camera and sixth link use a 30 mm/s target at zero clearance. For extra height h the allowable approach speed grows as sqrt(v² + 2ah) with a = 1 m/s². The estimate uses the robot model and table plane only. It never queries movable object poses. A lateral push and a retreat remain possible. This changes nominal motion times and is part of the experimental protocol.
 
 The Linear140 finger drive uses 1,000 N/m per side with unchanged damping of 20 N·s/m and limit of 10 N per finger. At zero commanded gap a centered 12 mm object gives about 6 N per side before contact compliance. These are simulation parameters, without hardware identification. The change preserves the requested gap and actual contact dynamics. No grasp is attached or locked. See [MuJoCo's slip guidance](https://mujoco.readthedocs.io/en/stable/modeling.html#preventing-slip). Link 5 now uses three separate convex hulls to preserve the hand recess while keeping real self-contacts enabled.
+
+### Sliding contact and force balance
+
+The same solver rules apply to every collision geometry. [MuJoCo's contact impedance](https://mujoco.readthedocs.io/en/stable/modeling.html#impedance) starts at zero. The transition bends at 10% of the 1 mm contact width so resistance builds early in an impact. [Friction mixing](https://mujoco.readthedocs.io/en/stable/modeling.html#contact-parameters) uses the geometric mean. For example, a 0.3 surface and a 1.2 surface give 0.6 at their interface. The impedance ratio stays at 100. Up to ten [NoSlip iterations](https://mujoco.readthedocs.io/en/stable/modeling.html#preventing-slip) with tolerance 1e-11 reduce static drift under tangential load. The tighter stopping criterion keeps stacked objects from drifting after early termination of the friction solve. This extra friction solve costs CPU time and can sustain vertical shear at a rough side contact. Episode metadata records these choices. They are simulation assumptions and lack physical calibration for this custom gripper.
+
+A finite-mass carriage pushes a free block on a horizontal surface in `test_newton_friction.py`. After settling, a level push with negligible vertical load should approach the kinetic friction force, μmg. The test checks every steady sample of force and velocity to catch peaks that averaging would hide. Both a smooth fixed-height pusher and a rough, gravity-compensated carriage free to move vertically recover 1.962 N for 400 g at μ = 0.5.
+
+With a rough fixed-height pusher the vertical contact force can persist even after acceleration ends. Measure the support force N and compare with μN. During acceleration or impact, include the change in momentum as well. A separate test applies a known force directly through the center of mass and checks sticking below the friction limit and acceleration above it. The model has a single sliding coefficient per contact. Breakaway peaks include inertia and contact dynamics.
+
+Run the tests in the Newton environment. The force balance test needs no assets.
+
+```bash
+"$py" -m unittest discover -s tests -p test_newton_friction.py
+```
 
 The regression in `tests/test_newton.py` starts from the recorded joint state of the oi_0930 phone approach, checks both planned and measured motion at 500 Hz and verifies a 12.5 mm descent target. The separate pen holder test checks that a real obstruction still triggers a retreat. Keep scores from different controller versions separate.
 
@@ -141,4 +155,10 @@ The original single convex shape covers the triangular hole visible in the board
 ASP_NEWTON_BOARDS="$out/live" "$py" -m unittest discover -s tests -p test_newton.py
 ```
 
-The test lowers an open gripper through the handle and then repeats the descent over solid material. Only the second descent should trigger a retreat.
+The test lowers an open gripper through the handle and then repeats the descent over solid material. Only the second descent should trigger a retreat. A separate regression replays a horizontal edge push with the same 50 N protection active.
+
+### Stacked objects and knife collision geometry
+
+The knife with asset ID `objaverse:obj:knife:7` has separate blade and handle meshes. The previous 32 convex pieces produced 60 simultaneous contacts with the board in the goal pose. The exporter uses one blade hull and five handle sections. The four cuts in `newton_hull_cuts_mm` follow the handle's changing width in its local frame. The convex volumes exceed the closed visual meshes by 1.93% for the blade and 1.02% for the handle. Mass, inertia and rendering are unchanged. Re-export both board scenes when moving from the original Newton version.
+
+Run `TestBoard` against fresh exports to check the clearance of the handle, solid contact, lateral sliding and drift in both goal layouts. For a full idle test, initialize a fresh solver for each start and goal layout, step for 900 simulated seconds and compare each one-second pose sample with the one at 5 seconds. Also check initial settling separately against the supplied poses. Measure the cost with the target layout loaded, as stacked objects can generate many more contacts than the initial layout.

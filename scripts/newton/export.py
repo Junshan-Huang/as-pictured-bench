@@ -64,6 +64,25 @@ def board_parts(vertices, faces):
         yield np.unique(vertices[mask], axis=0)
 
 
+def sliced_hulls(vertices, faces, cuts):
+    """Clip a mesh into sections along its local Y axis, retaining cut edges."""
+    edges = vertices[faces[:, [0, 1, 2, 0]]]
+    a = edges[:, :-1].reshape(-1, 3)
+    b = edges[:, 1:].reshape(-1, 3)
+    if any(y <= x for x, y in zip(cuts, cuts[1:])):
+        raise ValueError("Mesh cuts must be strictly increasing")
+    previous = vertices[:0]
+    lower = -np.inf
+    for upper in (*cuts, np.inf):
+        cross = (a[:, 1] < upper) & (b[:, 1] > upper)
+        delta = b[cross] - a[cross]
+        rim = a[cross] + delta * ((upper - a[cross, 1]) / delta[:, 1])[:, None]
+        original = vertices[(vertices[:, 1] >= lower) & (vertices[:, 1] <= upper)]
+        part = np.unique(np.vstack((previous, original, rim)), axis=0)
+        yield part[ConvexHull(part).vertices]
+        previous, lower = rim, upper
+
+
 def hull_faces(vertices):
     hull = ConvexHull(vertices)
     faces = hull.simplices.copy()
@@ -73,7 +92,7 @@ def hull_faces(vertices):
     return faces
 
 
-def save_body(out, ent, *, ring=None, collision_type=None):
+def save_body(out, ent, *, ring=None, collision_type=None, cuts_mm=None):
     arrays = {}
 
     def put(a):
@@ -118,11 +137,19 @@ def save_body(out, ent, *, ring=None, collision_type=None):
                 row["maps"] = maps
             visual.append(row)
     (body,) = [b for b in ent.components if hasattr(b, "collision_shapes")]
-    if ring or collision_type:
+    if ring or collision_type or cuts_mm:
         if collision_type == "board":
             mesh, = visual
             parts = board_parts(arrays[mesh["vertices"]], arrays[mesh["faces"]])
             local_pose = mesh["pose"]
+        elif cuts_mm:
+            poses = {tuple(mesh["pose"]) for mesh in visual}
+            if len(poses) != 1:
+                raise ValueError("Sectioned meshes must share a local frame")
+            local_pose = visual[0]["pose"]
+            parts = (part for mesh, cuts in zip(visual, cuts_mm, strict=True)
+                     for part in sliced_hulls(arrays[mesh["vertices"]], arrays[mesh["faces"]],
+                                              [y / 1000 for y in cuts]))
         elif ring:
             parts = ring_parts(**ring)
             local_pose = [0, 0, 0, 0, 0, 0, 1]
@@ -179,6 +206,7 @@ def export(task, out, episode, frames):
     assets = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())
     items = json.loads((e.directory / "messy.json").read_text())["items"]
     overrides = {i["slot"]: dict(ring=assets["newton_ring_mm"].get(i["asset_id"]),
+                                cuts_mm=assets["newton_hull_cuts_mm"].get(i["asset_id"]),
                                 collision_type=assets["newton_collision"].get(i["asset_id"])) for i in items}
     info = {
         ent.name: save_body(out, ent, **overrides.get(ent.name, {}))

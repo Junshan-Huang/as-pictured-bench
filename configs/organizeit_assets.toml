@@ -55,3 +55,7 @@
 # Preserve the through-hole in the Newton export of this beveled XZ board.
 [newton_collision]
 "poly_pizza:glb:cutting_board:milkandbanana_eyGrmZeG0C" = "board"
+
+# Local Y cuts for convex sections, one list per visual mesh (blade, handle).
+[newton_hull_cuts_mm]
+"objaverse:obj:knife:7" = [[], [-81, -73, -26, -20]]

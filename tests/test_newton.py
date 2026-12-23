@@ -186,6 +186,57 @@ class TestNewton(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("ASP_NEWTON_BOARDS"), "needs both exported board scenes")
 class TestBoard(unittest.TestCase):
+    def test_stacked_objects_at_rest(self):
+        from as_pictured.newton.dynamics import DT, Dynamics
+        from scipy.spatial.transform import Rotation
+
+        for task in ("oi_0326", "oi_0271"):
+            with self.subTest(task=task):
+                sim = Dynamics(Path(os.environ["ASP_NEWTON_BOARDS"]) / task)
+                w = sim.world
+                w.place(w.meta["home"], w.meta["goal"])
+                if task == "oi_0271":
+                    self.assertEqual(len(w.meta["bodies"]["knife-1-1"]["collision"]), 6)
+                for _ in range(round(5 / DT)):
+                    sim.step()
+                first = sim.snapshot()[9:].reshape(-1, 7)
+                for _ in range(round(10 / DT)):
+                    sim.step()
+                last = sim.snapshot()[9:].reshape(-1, 7)
+                drift = np.linalg.norm(last[:, :3] - first[:, :3], axis=1)
+                turn = Rotation.from_quat(last[:, 3:]) * Rotation.from_quat(first[:, 3:]).inv()
+                self.assertLess(drift.max(), 1e-5, w.slots[drift.argmax()])
+                self.assertLess(np.rad2deg(turn.magnitude()).max(), .01)
+
+    def test_side_push(self):
+        # oi_0271, move 77. Both fingers touch the vertical edge of the
+        # 6.91 mm board. A 50 N spike used to stop this horizontal slide.
+        from as_pictured.newton.controller import Controller, load
+
+        p = Controller(load(Path(os.environ["ASP_NEWTON_BOARDS"]) / "oi_0271"), "linear140",
+                       SimpleNamespace(send=lambda _: None), None, threading.Event())
+        w = p.sim.world
+        board = "cutting_board-1-1"
+        poses = {k: np.r_[-2.-i, 1., .1, v[3:]] for i, (k, v) in enumerate(w.meta["start"].items())}
+        poses[board] = [-.128312, -.043938, .743448, -.707108, -.000310, -.000310, -.707106]
+        q = [-.2606722, .6096929, .3492355, -2.2015727, -.514311, 2.73522, -.2814178, .025, .025]
+        w.place(q, poses)
+        p.target[:] = p.sim.q[:9] = q
+        p.arm.read()
+        with p.lock:
+            for _ in range(25):
+                p.advance()
+            points = [[x / 1000, -.045, .013, 0.] for x in [34, *range(30, -219, -8)]]
+            job = p.submit("move_xyzyaw", {"points": points})
+            peak = 0.
+            while p.job:
+                p.advance()
+                peak = max(peak, p.force)
+        self.assertEqual(job["result"].motion, "completed")
+        self.assertLess(peak, 35.)
+        xyz = p.snapshot()["poses"][board][:3]
+        np.testing.assert_allclose(xyz, [-.375, -.044, .74345], atol=.005)
+
     def test_finger_through_handle_but_not_board(self):
         from as_pictured.newton.controller import Controller, load
 
