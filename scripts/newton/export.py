@@ -1,6 +1,7 @@
 """Export SAPIEN geometry once. No SAPIEN imports in the Newton runtime."""
 
 import argparse
+import hashlib
 import json
 import time
 import tomllib
@@ -10,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import sapien
 from PIL import Image
+from sapien.wrapper.urdf_exporter import export_kinematic_chain_urdf
 from simple_rua_envs.panda.robot import PANDA, observe
 
 from as_pictured import ROOT
@@ -51,6 +53,18 @@ def save_body(out, ent):
                 im = Image.fromarray(tex.download()[:, :, :3])
                 im.thumbnail((4096, 2048) if ent.name == "table" else (2048, 2048), Image.Resampling.LANCZOS)
                 row.update(uv=put(part.get_vertex_uv()), texture=put(np.asarray(im)))
+                if not tex.is_srgb:
+                    raise ValueError(f"Expected sRGB base color on {ent.name}")
+                maps = {}
+                for kind in ("roughness", "metallic", "normal"):
+                    source = getattr(m, kind + "_texture")
+                    if source:
+                        pixels = source.download()
+                        name = hashlib.sha256(pixels.tobytes()).hexdigest() + ".png"
+                        if not (out / name).exists():
+                            Image.fromarray(pixels).save(out / name, compress_level=1)
+                        maps[kind] = name
+                row["maps"] = maps
             visual.append(row)
     (body,) = [b for b in ent.components if hasattr(b, "collision_shapes")]
     for shape in body.collision_shapes:
@@ -102,6 +116,12 @@ def export(task, out, episode, frames):
         if ent.name != "ground" and ent.find_component_by_type(sapien.render.RenderBodyComponent)
     }
     robot(out / "panda.urdf")
+    (out / "planner.urdf").write_text(export_kinematic_chain_urdf(e.arm, force_fix_root=True))
+    rig = dict(robot=e.spec.robot, joint_names=e.spec.metadata["joint_names"],
+               joint_order=[f"joint_{j.child_link.index}" for j in e.arm.active_joints],
+               tip=f"link_{e.arm.find_link_by_name('panda_hand_tcp').index}",
+               table=e.scene.table)
+    (out / "rig.json").write_text(json.dumps(rig, indent=2))
     if episode:
         raw = episode / "raw/poses.jsonl"
         with raw.open() as f:

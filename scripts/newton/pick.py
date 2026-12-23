@@ -7,7 +7,8 @@ import time
 from pathlib import Path
 
 import numpy as np
-from physics import DT, Dynamics, World
+from as_pictured.newton.dynamics import DT, Dynamics
+from as_pictured.newton.world import World
 from scipy.interpolate import PchipInterpolator
 
 

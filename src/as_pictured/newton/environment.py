@@ -1,0 +1,67 @@
+"""Live Newton + ViewerRTX episode using the standard SimpleRUA supervisor."""
+
+import json
+
+import numpy as np
+from simple_rua.environment import TaskSpec
+from simple_rua_envs.panda.physics import BACKTRACK_TICKS, WRIST_LIMIT_N
+from simple_rua_envs.panda.robot import CAMERA_HZ, DEFAULT_GRIPPER, GRIPPERS, PHYSICS_HZ
+
+from ..env import AsPictured
+from ..scoring import Scorer
+from ..sources.organizeit import OrganizeItSource
+from .controller import Controller, load
+from .dynamics import DT
+from .rtx import RTX
+from .world import World
+
+
+class NewtonEpisode(AsPictured):
+    controller = Controller
+    load = staticmethod(load)
+
+    def __init__(self, task_id, assets):
+        if not hasattr(AsPictured, "render_sample"):
+            raise RuntimeError("Newton requires SimpleRUA with Panda controller and renderer hooks")
+        task = OrganizeItSource().task(task_id)
+        self.directory = folder = assets / task_id
+        rig = json.loads((folder / "rig.json").read_text())
+        self.gripper = DEFAULT_GRIPPER
+        width = GRIPPERS[self.gripper]
+        self.scorer = Scorer.from_task(task.directory, max_width=width)
+        self.trace = self.last_report = None
+        self.world = w = World(folder, ground_color=.94)
+        self.camera = RTX(w, pbr=True)
+        try:
+            goal = self.still("goal")
+            start = self.still("start")
+            self.spec = TaskSpec(task_id, self.instruction, rig["robot"], start, CAMERA_HZ, goal,
+                                 metadata=dict(simulator="newton", renderer="ViewerRTX", gripper=self.gripper,
+                                               max_width=width, physics_hz=PHYSICS_HZ, camera_hz=CAMERA_HZ,
+                                               contact_physics=dict(solver="SolverMuJoCo", timestep_s=DT,
+                                                                    substeps=2, wrist_limit_n=WRIST_LIMIT_N,
+                                                                    backtrack_ticks=BACKTRACK_TICKS),
+                                               time_limit_s=self.scorer.limit, joint_names=rig["joint_names"],
+                                               pose_trace_version=2, host_timing=2, revalidate_static_frames=True))
+        except BaseException:
+            self.close()
+            raise
+
+    def still(self, layout):
+        w = self.world
+        w.place(w.meta["home"], w.meta[layout])
+        for _ in range(40):
+            rgb = self.camera.rgb()
+        return rgb
+
+    def render_sample(self, row):
+        self.world.place(row["q"], {k: np.asarray(p)[[0, 1, 2, 4, 5, 6, 3]] for k, p in row["poses"].items()})
+        return self.camera.rgb()
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            if self.camera is not None:
+                self.camera.viewer.close()
+                self.camera = None

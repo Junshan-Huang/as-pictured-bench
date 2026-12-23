@@ -9,7 +9,8 @@ import warp as wp
 from newton.sensors import SensorCamera
 from PIL import Image
 from scipy.spatial.transform import Rotation
-from world import World, xf
+from as_pictured.newton.world import World, xf
+from as_pictured.newton.rtx import RTX
 
 
 class Camera:
@@ -40,43 +41,6 @@ class Camera:
         self.w.model.bvh_refit_shapes(self.w.state, backend=self.backend)
         self.camera.update(self.w.state, self.transform, self.rays, color_image=self.image)
         return self.image.numpy().view(np.uint8).reshape(720, 960, 4)[:, :, :3].copy()
-
-
-class RTX:
-    def __init__(self, w):
-        from newton.viewer import ViewerRTX
-
-        self.w = w
-
-        class SensorViewer(ViewerRTX):
-            def _add_camera_lights_and_render_product(self):
-                super()._add_camera_lights_and_render_product()
-                product = self.stage.GetPrimAtPath(self._render_product_path)
-                product.GetAttribute("omni:rtx:dlss:frameGeneration").Set(False)
-
-        v = self.viewer = SensorViewer(
-            width=960, height=720, headless=True, async_rendering=False, environment="none"
-        )
-        v.set_model(w.model)
-        from pxr import Gf, UsdLux
-
-        dome = UsdLux.DomeLight.Define(v.stage, "/root/Softbox")
-        dome.GetIntensityAttr().Set(360.0)
-        light = UsdLux.DistantLight.Define(v.stage, "/root/Key")
-        light.AddRotateXYZOp().Set(Gf.Vec3f(26.565, 0.0, 0.0))
-        light.GetIntensityAttr().Set(700.0)
-        light.GetAngleAttr().Set(4.0)
-        v.camera.fov = float(np.degrees(0.62))
-        v.set_camera(wp.vec3(0.0, -1.36, 2.64), pitch=float(np.degrees(np.arctan2(-1.55, 1.445))), yaw=90.0)
-        self.frame = 0
-
-    def rgb(self):
-        v = self.viewer
-        v.begin_frame(self.frame / 30)
-        v.log_state(self.w.state)
-        v.end_frame()
-        self.frame += 1
-        return v.get_frame().numpy().copy()
 
 
 def benchmark(folder, backend, samples, out, repeat):

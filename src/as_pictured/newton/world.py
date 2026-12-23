@@ -58,7 +58,7 @@ def add_shapes(b, i, data, arrays, render):
 
 
 class World:
-    def __init__(self, folder, render=True, device="cuda:0"):
+    def __init__(self, folder, render=True, device="cuda:0", *, ground_color=0.64):
         self.folder = folder
         self.meta = json.loads((folder / "scene.json").read_text())
         bodies = self.meta["bodies"]
@@ -107,7 +107,7 @@ class World:
                 add_shapes(b, i, data, arrays, render)
         assert list(self.ids) == self.slots
         b.add_shape_box(
-            -1, xform=xf([0, 0, -0.02, 0, 0, 0, 1]), hx=10, hy=10, hz=0.02, color=(0.64, 0.64, 0.64)
+            -1, xform=xf([0, 0, -0.02, 0, 0, 0, 1]), hx=10, hy=10, hz=0.02, color=(ground_color,) * 3
         )
         self.model = b.finalize(device=device)
         self.state = self.model.state()

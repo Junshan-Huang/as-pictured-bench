@@ -1,8 +1,37 @@
 # Set B in Newton
 
-This experiment builds the eight Set B scenes with the articulated Panda, Linear140 fingers, table, pedestal and free rigid objects. It leaves the benchmark CLI and official scores unchanged. The runtime uses standalone Newton 1.9.0, without Isaac Sim.
+This experiment builds the eight Set B scenes with the articulated Panda, Linear140 fingers, table, pedestal and free rigid objects. The CLI opts into Newton with `--newton-assets`. Official SAPIEN scores and the default backend stay unchanged. The runtime uses standalone Newton 1.9.0, without Isaac Sim.
 
-## Reproduce
+## Live Newton + RTX run
+
+Use the matching SimpleRUA checkout at `54841fc` (dev/newton). Its Panda controller and camera hooks keep MCP, planning, wrist protection, timing and recording shared between backends. The Claude adapter records completed stream usage even when the episode times out. Run the standard environment setup first for the exporter and the isolated agent libraries. The commands below assume that the benchmark checkout is on one filesystem so the sandbox can hard-link the agent packages.
+
+```bash
+set -euo pipefail
+out=output/$(date +%y%m%d-%H%M%S)-newton-eval
+mkdir -p "$out/tmp"
+export TMPDIR="$PWD/$out/tmp" XDG_CACHE_HOME="$PWD/$out/tmp/cache" WARP_CACHE_PATH="$PWD/$out/tmp/warp"
+export UV_CACHE_DIR="$PWD/$out/tmp/uv" PYTHONPATH="$PWD/src:$PWD/external/SimpleRUA/src"
+export PYGLET_HEADLESS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+uv venv --python 3.12 "$out/env"
+py="$out/env/bin/python"
+uv pip install --python "$py" -r scripts/newton/requirements.txt -e 'external/SimpleRUA[sim,trajectory]' 'setuptools<81'
+ln -s "$PWD/.venv/agent-site" "$out/env/agent-site"
+task=oi_0930
+.venv/bin/python scripts/newton/export.py "$out/live" --task "$task"
+"$py" scripts/newton/physics.py "$out/live/$task" "$out/rest"
+ASP_NEWTON_ASSETS="$out/live" "$py" -m unittest discover -s tests -p test_newton.py
+PYTHONPATH="$PYTHONPATH:$PWD/scripts/newton" "$py" -Bu -m as_pictured.cli --newton-assets "$out/live" --task "$task" --agent scripted --policy probe:pick --output "$out/scripted"
+"$py" -Bu -m as_pictured.cli --newton-assets "$out/live" --task "$task" --agent claude --model claude-opus-4-6 --effort high --output "$out/opus"
+```
+
+Export the other Set B scenes with the same command and their own task IDs. Use fresh exports without `--recordings` for live evaluations. Each folder includes the calibrated robot spec, planner URDF, physical and visual geometry and material maps. The offline exporter reads SAPIEN once. At runtime the SAPIEN package supplies the pose type and Pinocchio bindings for the existing SimpleRUA motion planner. Newton SolverMuJoCo advances free rigid bodies and the articulated arm on CPU. No PhysX scene is stepped. The 250 Hz clock logs one controller tick per two 2 ms solver steps. Joint targets are interpolated between controller ticks. For arm motion the maximum gravity-compensated wrist force across both steps triggers one retreat to the measured position from 100 ms earlier at 50 N. The trigger is checked at tick boundaries. Peak contact forces may exceed the threshold.
+
+ViewerRTX renders the same 960 × 720 camera with restored material maps, side lights, neutral tone mapping and frame generation disabled. The goal and start settle for 40 renders each before the clock starts. Keep the cache for later runs. The live feed shares the 30 Hz recorder and static frame reuse policy. The actual solver state supplies the opening image and every scored sample. The goal layout is only used for rendering and scoring.
+
+The live run exports raw pose and metric JSONL, a checked trajectory, host events, scene video, replay and audited `scores.json`. Model requests and token counters remain in `trace/`. Use `as_pictured.leaderboard.audit(run, newton=True)` to check a Newton run. The default leaderboard rejects these experiments. The virtual target clock is separate and cannot be selected with this backend.
+
+## Reproduce the offline comparison
 
 Run from the repository root with the standard Set B dataset and SAPIEN environment installed. Use an independent Python 3.12 environment for Newton. The examples assume a headless Linux NVIDIA host with a working Vulkan driver and FFmpeg. Set `RECORDINGS` to the Opus 5.6 Set B directory containing the eight `oi_*.done` files and episode folders.
 
@@ -41,7 +70,7 @@ For stills and dynamics alone, omit `--recordings` in the export and skip the ti
 - The camera test uses 300 evenly indexed moving samples per recording. Each backend gets the same joints and object transforms. Ten motion frames warm the renderer. Timing includes state changes, rendering and synchronous CPU RGB readback. It excludes startup, physics, I/O and encoding. RTX uses ViewerRTX with real-time path tracing, frame generation disabled, a dome and a broad key. Its stills settle for 20 extra frames. Warp uses SensorCamera with 4× SSAA and shadows. The SAPIEN reference uses the project's normal camera. Sampling, lighting and denoising differ. A replay of sparse motion can show more temporal artifacts than continuous motion.
 - The rest test advances five seconds of independent dynamics from each initial and target layout. It checks the shared Set B scorer. NPZ files contain every step in simulation order, nine robot coordinates then one xyz + xyzw pose per slot in scene.json start order. The last column of camera.csv counts individual frames above 1000/30 ms. FPS is total frames divided by total time.
 - Newton uses SolverMuJoCo on CPU at 2 ms with multiple contact points, friction including rolling and torsion, and zero proximity gap. This is a tuned contact model. PhysX uses the benchmark's 4 ms step. All 63 target instances should still pass after five seconds. No objects are pinned. The test does not establish general superiority or cover deformables.
-- The grasp test interpolates seven measured joints as servo references and ramps gripper targets for the first six actions in oi_0930. Long agent pauses are trimmed. All object motion and finger positions are solved. The recorded pick frame costs include 16 or 17 physics steps and one GPU render. Encoding runs afterward. This checks a manipulation primitive. The live agent interface, inverse kinematics, force protection, time accounting and full rollouts still use the production stack.
+- The grasp test interpolates seven measured joints as servo references and ramps gripper targets for the first six actions in oi_0930. Long agent pauses are trimmed. All object motion and finger positions are solved. The recorded pick frame costs include 16 or 17 physics steps and one GPU render. Encoding runs afterward. This checks a manipulation primitive. The live CLI above exercises planning, force protection and clock accounting through the regular SimpleRUA tools.
 
 ## Standalone OptiX on R580
 

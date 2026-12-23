@@ -44,10 +44,13 @@ def review_agent_errors(run, agent, result, last, events):
     raise ValueError(f"Provider error requires review in {run}")
 
 
-def audit(run, *, objects=None, rescore_dir=None):
+def audit(run, *, objects=None, rescore_dir=None, newton=False):
     meta = read(run / "entry.json")
-    if meta.get("experimental"):
-        raise ValueError(f"Experimental target clock runs require a separate protocol: {run}")
+    if newton:
+        if not meta.get("experimental") or meta.get("simulator") != "newton" or "target_profile" in meta:
+            raise ValueError(f"Expected a Newton real-time experiment: {run}")
+    elif meta.get("experimental"):
+        raise ValueError(f"Experimental runs require a separate protocol: {run}")
     if meta.get("fixture"):
         raise ValueError(f"Fixture excluded from scoring: {run}")
     result = read(run / "result.json")
@@ -74,6 +77,8 @@ def audit(run, *, objects=None, rescore_dir=None):
         raise ValueError(f"Sandbox check failed in {run}")
     trace = run / "trace"
     invocation = read(trace / "invocation.json")
+    if newton and (invocation["metadata"].get("simulator"), invocation["metadata"].get("renderer")) != ("newton", "ViewerRTX"):
+        raise ValueError(f"Incorrect Newton renderer metadata in {run}")
     if any(meta[k] != invocation[k] for k in ("agent", "model", "effort", "task")):
         raise ValueError(f"Wrong invocation in {run}")
     directory = OrganizeItSource().task(meta["task"]).directory

@@ -91,9 +91,13 @@ def run(args, *, test_url=None):
     for name in ("work", "obs", "trace", "video"):
         (out / name).mkdir(mode=0o700)
     profile_path = getattr(args, "target_profile", None)
+    newton = getattr(args, "newton_assets", None)
     with stack:
         driver = None
-        if profile_path:
+        if newton:
+            from .newton.environment import NewtonEpisode
+            env = NewtonEpisode(args.task, newton)
+        elif profile_path:
             from simple_rua.recording.target import Camera
             from simple_rua_envs.panda.target import Profile, TargetPanda
             import tomllib
@@ -116,6 +120,8 @@ def run(args, *, test_url=None):
                     scoring_policy=env.scorer.policy, asset_symmetries=SYMMETRIES, trajectory="trace/trajectory.parquet",
                     simple_rua=subprocess.check_output(["git", "-C", ROOT / "external/SimpleRUA",
                                                         "rev-parse", "HEAD"], text=True).strip())
+        if newton:
+            meta.update(experimental=True, simulator="newton", renderer="ViewerRTX")
         if driver:
             meta.update(experimental=True, target_profile=env.spec.metadata["target_profile"],
                         time_limit_s=env.scorer.limit)
@@ -136,8 +142,17 @@ def run(args, *, test_url=None):
     build(out, require_mp4=True, show_context=False)
     if result["status"] not in ("finished", "environment_terminated"):
         raise RuntimeError(f"{result['status']}: inspect {out}/trace")
+    if newton:
+        raw = out / "raw"
+        raw.mkdir()
+        for name in ("poses.jsonl", "metrics.jsonl"):
+            (raw / name).hardlink_to(out / "trace" / name)
     archive(out)
     export_host(out)
+    if newton:
+        from .leaderboard import audit
+        verified = audit(out, newton=True)
+        (out / "scores.json").write_text(json.dumps(verified, indent=2, allow_nan=False))
     return out
 
 
@@ -145,7 +160,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", required=True)
     parser.add_argument("--agent", choices=("scripted", *HARNESSES), required=True)
-    parser.add_argument("--target-profile", type=Path, help="Opt into experimental serial T execution")
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument("--newton-assets", type=Path, help="Run Newton + RTX with exported task folders")
+    backend.add_argument("--target-profile", type=Path, help="Opt into experimental serial T execution")
     parser.add_argument("--policy", help="Scripted module:function")
     parser.add_argument("--model")
     parser.add_argument("--effort")
@@ -157,3 +174,7 @@ def main(argv=None):
         except ValueError as error:
             parser.error(str(error))
     run(args)
+
+
+if __name__ == "__main__":
+    main()
