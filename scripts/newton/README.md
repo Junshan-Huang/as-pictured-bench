@@ -94,3 +94,13 @@ done
 ```
 
 Use `--backend warp` in the same environment for the software BVH reference. Both SensorCamera paths use the same lighting and shadows. The separate ViewerRTX renderer requires the full environment above. The SDK 9.0 adaptation disables cluster builds and cooperative vectors, and forces fresh hit barycentrics per subsample to preserve texture coordinates. Validate start, goal and motion stills against Warp when changing the toolchain. The private wheels cover this camera experiment only.
+
+## Tape collision geometry
+
+The Newton exporter reads `newton_ring_mm` in `configs/organizeit_assets.toml` by dataset asset ID. Tape 003 and 004 use 24 convex wedges with a hollow center and planar ends. The visual mesh, inertia, mass, center of mass, friction and scoring symmetry stay with the source asset. Re-export oi_0477 and oi_0757 after updating the dimensions. With both rolls and oi_0930 exported, run the controller, drop and push checks together.
+
+```bash
+ASP_NEWTON_ASSETS="$out/live" ASP_NEWTON_RINGS="$out/live" "$py" -m unittest discover -s tests -p test_newton.py
+```
+
+The probe drops a vertical marker through each bore and uses one finger to push each free roll. Short waypoints keep approach speed down. A fast sweep can cross 50 N at the rim and trigger the normal retreat.

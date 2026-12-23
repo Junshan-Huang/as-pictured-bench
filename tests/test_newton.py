@@ -71,3 +71,50 @@ class TestNewton(unittest.TestCase):
         for _ in range(50):
             p.advance()
         np.testing.assert_allclose(p.measure()["xyz"], points[-1][:3], atol=.001)
+
+
+@unittest.skipUnless(os.getenv("ASP_NEWTON_RINGS"), "needs both exported tape scenes")
+class TestTape(unittest.TestCase):
+    def test_open_bore_and_push(self):
+        from as_pictured.newton.controller import Controller, load
+
+        for task in ("oi_0477", "oi_0757"):
+            with self.subTest(task=task):
+                p = Controller(load(Path(os.environ["ASP_NEWTON_RINGS"]) / task), "linear140",
+                               SimpleNamespace(send=lambda _: None), None, threading.Event())
+                w = p.sim.world
+                tape = "tape-1-1"
+                pen = "pen-1-1"
+                self.assertEqual(len(w.meta["bodies"][tape]["collision"]), 24)
+                # Drop the real marker vertically into the bore, with other objects out of the way.
+                poses = {k: np.r_[-2.-i, 1., .1, v[3:]] for i, (k, v) in enumerate(w.meta["start"].items())}
+                poses[tape] = [.1, 0., .747, 0., 0., 0., 1.]
+                poses[pen] = [.1, 0., .765, 2**-.5, 0., 0., 2**-.5]
+                w.place(w.meta["home"], poses)
+                for _ in range(25):
+                    p.advance()
+                state = p.snapshot()["poses"]
+                pen_z = state[pen][2]
+                self.assertLess(pen_z, .743)
+                self.assertGreater(pen_z, .738)
+                # Reset and push the rim with one open finger. Keep the same free joints.
+                poses[pen] = [-1., 1., .1, *poses[pen][3:]]
+                w.place(w.meta["home"], poses)
+                p.sim.a.joint_qd.zero_()
+                p.arm.read()
+                with p.lock:
+                    for _ in range(125):
+                        p.advance()
+                    start = p.snapshot()["poses"][tape][0]
+                    # Approach in 10 mm increments. A single full-speed sweep can trip the wrist limit.
+                    points = [[0., .07, .21, 0], [0., .07, .014, 0]]
+                    points.extend([[i / 100, .07, .014, 0] for i in range(1, 11)])
+                    job = p.submit("move_xyzyaw", dict(points=points))
+                    for _ in range(len(job["path"]) + 300):
+                        p.advance()
+                        if p.job is None:
+                            break
+                    self.assertEqual(job["result"].motion, "completed")
+                    shift = p.snapshot()["poses"][tape][0] - start
+                    print(task, "marker z", pen_z, "tape shift", shift)
+                    self.assertGreater(shift, .03)

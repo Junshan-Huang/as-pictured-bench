@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import sapien
 from PIL import Image
+from scipy.spatial import ConvexHull
 from sapien.wrapper.urdf_exporter import export_kinematic_chain_urdf
 from simple_rua_envs.panda.robot import PANDA, observe
 
@@ -22,7 +23,26 @@ def pose(p):
     return np.r_[p.p, p.q[1:], p.q[0]].tolist()
 
 
-def save_body(out, ent):
+def ring_parts(inner_radius, outer_radius, height):
+    """An open bore and two flat faces. Each convex wedge spans 15 degrees."""
+    if not 0 < inner_radius < outer_radius or height <= 0:
+        raise ValueError("Invalid ring dimensions")
+    for i in range(24):
+        vertices = np.array([
+            [r * np.cos(a), r * np.sin(a), z]
+            for a in (i * np.pi / 12, (i + 1) * np.pi / 12)
+            for r in (inner_radius / 1000, outer_radius / 1000)
+            for z in (-height / 2000, height / 2000)
+        ], dtype=np.float32)
+        hull = ConvexHull(vertices)
+        faces = hull.simplices.copy()
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        reverse = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
+        faces[reverse] = faces[reverse, ::-1]
+        yield vertices, faces
+
+
+def save_body(out, ent, ring=None):
     arrays = {}
 
     def put(a):
@@ -67,7 +87,12 @@ def save_body(out, ent):
                 row["maps"] = maps
             visual.append(row)
     (body,) = [b for b in ent.components if hasattr(b, "collision_shapes")]
-    for shape in body.collision_shapes:
+    if ring:
+        mat = body.collision_shapes[0].physical_material
+        for vertices, faces in ring_parts(**ring):
+            collision.append(dict(pose=[0, 0, 0, 0, 0, 0, 1], mu=mat.dynamic_friction,
+                                  restitution=mat.restitution, vertices=put(vertices), faces=put(faces)))
+    for shape in (() if ring else body.collision_shapes):
         mat = shape.physical_material
         row = {"pose": pose(shape.local_pose), "mu": mat.dynamic_friction, "restitution": mat.restitution}
         if hasattr(shape, "half_size"):
@@ -110,8 +135,11 @@ def export(task, out, episode, frames):
     goal = poses()
     obs = observe(e.scene.scene, e.camera)
     Image.fromarray(obs).save(out / "sapien_goal.png")
+    rings = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())["newton_ring_mm"]
+    items = json.loads((e.directory / "messy.json").read_text())["items"]
+    overrides = {i["slot"]: rings[i["asset_id"]] for i in items if i["asset_id"] in rings}
     info = {
-        ent.name: save_body(out, ent)
+        ent.name: save_body(out, ent, overrides.get(ent.name))
         for ent in e.scene.scene.entities
         if ent.name != "ground" and ent.find_component_by_type(sapien.render.RenderBodyComponent)
     }

@@ -46,3 +46,8 @@
 "robotwin:glb:079_remotecontrol:6" = 29
 "robotwin:urdf:chip_can:003" = 45
 "robotwin:urdf:snack_box:034" = 35
+
+# Newton collision only. Local z is the tape axis. Dimensions follow each visual mesh.
+[newton_ring_mm]
+"robotwin:urdf:tape:003" = { inner_radius = 38.0, outer_radius = 46.5, height = 13.4 }
+"robotwin:urdf:tape:004" = { inner_radius = 37.8, outer_radius = 43.2, height = 13.5 }
