@@ -57,6 +57,26 @@ class ContactTimeline(unittest.TestCase):
                           for r in events if r["native_id"] == "r"},
                          {"model.request": (15, 51, "completed"), "model.sampling": (10, 146, None)})
 
+    def test_receipt_only_and_interrupted_sampling(self):
+        with (self.trace / "poses.jsonl").open("w") as f:
+            for row in self.rows:
+                print(json.dumps(row), file=f)
+        first = dict(id="one", start_ns=None, end_ns=None, status="completed",
+                     points=dict(sampling_start=110, sampling_end=124, receipt=116, stop=124),
+                     usage=dict(input_tokens=12, output_tokens=4))
+        last = dict(id="two", start_ns=None, end_ns=None, status="partial",
+                    points=dict(sampling_start=130), usage={})
+        with (self.trace / "model_requests.jsonl").open("w") as f:
+            for row in (first, last):
+                print(json.dumps(row), file=f)
+        labels = request_labels(self.trace)
+        self.assertEqual(labels["one"], ("model.sampling", "#1 入12 出4"))
+        self.assertEqual(labels["two"], ("model.sampling", "#2 入? 出?"))
+        events = pq.read_table(export_host(self.run)).to_pylist()
+        self.assertFalse(any(e["kind"] == "model.request" for e in events))
+        self.assertEqual([(e["start_ns"], e["end_ns"]) for e in events if e["kind"] == "model.sampling"],
+                         [(10, 24), (30, None)])
+
     def test_mismatch(self):
         (self.trace / "poses.jsonl").write_text(json.dumps(self.rows[1]))
         with self.assertRaisesRegex(ValueError, "misaligned"):

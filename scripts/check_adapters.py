@@ -60,6 +60,8 @@ class Fixture(BaseHTTPRequestHandler):
             if name:
                 call = dict(id=f"call_{idx}", name=name, input=args)
         self.send_response(200)
+        if "messages" in self.path:
+            self.send_header("request-id", f"req_fixture_{idx}")
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Connection","close")
         self.end_headers()
@@ -227,7 +229,10 @@ PY"""})
         assert {m["session_id"] for m in messages} == {session_id}
         assert messages[-1]["type"] == "result" and messages[-1]["num_turns"] == len(STEPS)+1
         assert all(r["model"] == model for r in server.requests)
-        print("Single Claude session", session_id, messages[-1]["num_turns"], "turns")
+        summary = json.loads((trace/"model_usage.json").read_text())
+        assert summary["status"] == "verified" and summary["timed"] == len(server.requests), summary
+        assert summary["with_output_delta"] == len(server.requests)
+        print("Single Claude session", session_id, summary["timed"], "timed requests")
     assert json.loads((folder/"result.json").read_text())["step"] == 4
     print("PASS - scripted provider and real SimpleRUA", agent, folder, flush=True)
 

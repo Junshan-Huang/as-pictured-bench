@@ -76,16 +76,18 @@ host_timing 设为 2 时增加下列证据。旧索引继续可读。
 | camera.compress、camera.write、camera.ready | PNG 编码、写文件及关闭、文件可读。此时模型可能还没收到图片 |
 | camera.checked | 环境显式允许复核静态画面时，记录复核 tick。返回的 RGB 和状态仍属于原 sampled_tick。动作反馈的最小 tick 约束仍检查原图 |
 
-Codex 适配器使用会话专属的回环 OTLP 接收器。仅保留白名单内的标识、模型名、计时和计数，通过同批次的墙钟与单调钟读数近似映射到 H。无 ID 的时间点只匹配唯一覆盖它的请求。接收端时钟误差和系统时钟跳变会限制精度。CLI 的采样区间可能包含其他工作。Claude Code 适配器按原生 request_id 合并输出块，记录首个输出收件时间和可用计数。不能据此推断请求起点。其余适配器可沿用公共进程、工具和物理事件。
+Codex 适配器使用会话专属的回环 OTLP 接收器。仅保留白名单内的标识、模型名、计时和计数，通过同批次的墙钟与单调钟读数近似映射到 H。无 ID 的时间点只匹配唯一覆盖它的请求。接收端时钟误差和系统时钟跳变会限制精度。CLI 的采样区间可能包含其他工作。Claude Code 使用同一采集器和独立的字段白名单。其余适配器可沿用公共进程、工具和物理事件。
 
 ## 逐请求遥测
 
 新局结束后自动写入两份私有文件。旧局如保留了原生遥测，可执行 `python -m simple_rua.recording.requests RUN NEW_DIRECTORY` 在新目录中重建。只有核对通过才返回零。暂停局可在新的输出目录再次核查，不改写评测原件。
 
 - `model_requests.jsonl` 用 id 对应索引的 native_id。Codex 的 start_ns 是客户端发请求的时刻，end_ns 是观测到完成、失败或未完成响应的时刻。各次重试独立保存。缺少终点时保持空值。未配对的计数标为 unlinked_usage，不增加已完成请求数。时间轴分开展示外层采样和模型请求，入和出是本次输入、输出 token。旧版 Codex 的外层区间仍按采样展示。
+- Claude Code 的 `trace/claude-timing.jsonl` 只保留请求标识、模型、时间和状态。适配器用服务端 request_id 将[官方请求 span](https://code.claude.com/docs/en/monitoring-usage#traces-beta)与流式输出关联。标记 `timing_source=claude_code.llm_request` 的起止区间覆盖含重试的逻辑请求。`attempts` 为尝试次数，`points.attempt_1` 等为各次尝试的客户端事件时间。`ttft_ms` 记录最终响应尝试到首个流事件的原生耗时。
+- Claude Code 的 `sampling_start` 和 `sampling_end` 单列 CLI 观察区间，分别对应读到 requesting 状态和 message_stop 或明确错误的时间。`receipt`、`text`、`arguments`、`thinking`、`stop` 分别标记首次收件、第一段文本、参数、思考和末包的读取时间。旧局、进程被截断或原生遥测受限时，缺失的原生边界留空。保留可观测的外层采样，未结束区间的终点为空。禁止用收件时间减去 ttft_ms 回填发起时刻。
 - `model_usage.json` 按状态汇总，completed_totals 仅累加全部完成请求都具备的字段。Codex 的缓存输入和推理输出分别包含在输入和输出中。native_totals 独立来自整轮回执。核对时只比较双方都报告的字段，差值见 completed_minus_native。禁止重复加总。
 - 对有逐请求遥测的评测，正常提交和超时均按成功返回的请求统计 Token。请求数取 `by_status.completed`，输入、输出取 `completed_totals` 中的对应字段。超时未返回的请求不计入，也不估算。缺少整轮回执时保留 `unverified` 标记，已返回的计数照常报告。若完成请求缺少某项用量，该项保持缺失。
-- verified 要求所有记录完整、输入输出可比且各可比计数差为零。mismatch 表示存在差异，partial 表示丢失、未完成或无法配对，unverified 表示缺少可比回执，unavailable 表示没有逐请求证据。timed 和 with_output_delta 分别统计边界和首段输出覆盖。核对通过只说明用量一致。
+- verified 要求所有记录完整、输入输出可比且各可比计数差为零。mismatch 表示存在差异，partial 表示丢失、未完成或无法配对，unverified 表示缺少可比回执，unavailable 表示没有逐请求证据。timed 统计有原生起止的已完成请求，timing_sources 按来源分组，with_sampling 和 with_output_delta 分别统计完整外层采样区间和首段输出覆盖。核对通过只说明用量一致。正常结束和超时时都应检查 timed 是否等于 by_status.completed。
 - text 与 arguments 只表示客户端观测到的首段文本或参数。即使有请求总时长和输出总数，也无法唯一分解排队、首 token 延迟及解码速度。模拟其他吞吐率必须注明协议假设，单独报告。默认计时、超时和评分不读取这些统计。
 
 八题评测另有[采集配置](harnesses.md#八题评测的运行配置)。旧版 Claude Code 的七局缺失完整输出回执，公开结果在离线汇总时按上下文变化扣除工具返回量估算，保留 `output_estimated=1`。估算不写回原始逐请求日志。详见[计量说明](protocol.md#eight-scene-results)。

@@ -35,12 +35,13 @@ def request_labels(trace):
     if path.is_file():
         with path.open() as stream:
             for row in map(json.loads, stream):
-                if row["start_ns"] is None:
+                if row["start_ns"] is None and "sampling_start" not in row["points"]:
                     continue
                 usage = row["usage"]
                 label = f"#{len(labels)+1} 入{usage.get('input_tokens', '?')} 出{usage.get('output_tokens', '?')}"
                 # Older indices encoded the entire sampling span as model.request.
-                labels[row["id"]] = ("model.request" if "status" in row else "model.sampling", label)
+                timed = "status" in row and row["start_ns"] is not None
+                labels[row["id"]] = ("model.request" if timed else "model.sampling", label)
     return labels
 
 
@@ -69,6 +70,11 @@ def timeline(run, path):
     for r in table.to_pylist():
         if r["kind"] == "model.request" and r["native_id"] in labels:
             r["kind"], r["name"] = labels[r["native_id"]]
+        elif r["kind"] == "model.sampling" and r["native_id"] in labels:
+            r["name"] = labels[r["native_id"]][1]
+        elif r["kind"].startswith("model.attempt_"):
+            r["name"] = "#" + r["kind"].split("_")[-1]
+            r["kind"] = "model.attempt"
         events.append([r[k] for k in ("start_ns", "end_ns", "kind", "name", "id", "tick", "frame",
                                       "step", "call", "outcome")])
     duration = max(max(b if b is not None else a for a, b, *_ in events) / 1e9, frames[-1][0])

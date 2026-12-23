@@ -21,7 +21,7 @@ const events=D.events.map(([a,b,k,n,id,t,f,s,c,o])=>({a:a/1e9,b:b===null?end:b/1
     raw:[a,b]})).sort((l,r)=>l.a-r.a||l.id-r.id)
 const lanes=[
  ['会话',mint,'agent.session agent.launch agent.submitted runner.tail'],['外层采样',lilac,'model.sampling'],['模型请求',mint,'model.request'],
- ['输出 / 就绪','#86d4fa','model.dispatch model.receipt model.created model.text model.arguments model.arguments_ready model.item_ready model.completed model.failed model.incomplete model.usage'],
+ ['输出 / 就绪','#86d4fa','model.dispatch model.attempt model.receipt model.stop model.cancelled model.thinking model.created model.text model.arguments model.arguments_ready model.item_ready model.completed model.failed model.incomplete model.usage'],
  ['原生工具',lilac,'cli.call'],['原生 MCP','#939efa','cli.mcp'],
  ['T 完成时刻',mint,'target.decision target.dispatch target.validate target.plan target.grid target.motion target.camera target.image target.finish target.timeout target.ik target.shell'],
  ['工具请求',blue,'tool'],['跨进程传输','#82d0ed','mcp.send command.send'],['控制请求',blue,'command'],['沙箱 / 校验',lilac,'shell validate'],['轨迹规划','#86d4fa','plan'],
@@ -35,7 +35,7 @@ const labels={'target.decision':'决策','target.dispatch':'分发','target.plan
  'target.motion':'运动','target.camera':'取帧','target.image':'图像交付','target.timeout':'超时','target.finish':'结束',
  'target.validate':'校验','target.ik':'逆解','target.shell':'计算',
  'model.request':'请求','model.sampling':'采样','model.failed':'请求失败','model.incomplete':'响应未完成',
- 'model.receipt':'收到输出','model.dispatch':'发起请求','model.created':'响应创建','model.text':'首段文本',
+ 'model.attempt':'尝试','model.receipt':'首次收件','model.stop':'末包收件','model.cancelled':'取消','model.thinking':'首段思考','model.dispatch':'发起请求','model.created':'响应创建','model.text':'首段文本',
  'model.arguments':'首段参数','model.arguments_ready':'参数就绪','model.item_ready':'输出项完成','model.completed':'响应完成','model.usage':'用量',
  'mcp.send':'MCP 传输','command.send':'指令传输',command:'控制请求','camera.compress':'PNG 编码','camera.write':'写入图片','camera.ready':'图片就绪',
  'clock.sleep':'等周期','clock.wake':'唤醒延迟','clock.lock':'获取锁',score:'评分','pose.pack':'姿态打包','pose.write':'姿态写入','score.return':'评分返回',
