@@ -4,6 +4,7 @@ data/
 output/
 logs/
 configs/paths.toml
+/paper/
 __pycache__/
 *.egg-info/
 .venv
