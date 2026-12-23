@@ -9,7 +9,7 @@ import tomllib
 import pyarrow.parquet as pq
 
 from as_pictured.scoring import Scorer, match_scores
-from as_pictured.sources.organizeit import OrganizeItSource, assets_for
+from as_pictured.sources.organizeit import OrganizeItSource, assets_for, scoring_policy
 
 
 def build_scorers(rules, split):
@@ -24,7 +24,7 @@ def build_scorers(rules, split):
             # the original quaternion fast path for the equivalent Z-only case.
             free_z = rules[key] == [dict(axis="z", angle_deg="free")]
             asset.update(yaw_sensitive=not free_z, symmetries=[] if free_z else rules[key])
-        scorers[task.task_id] = Scorer(items, assets)
+        scorers[task.task_id] = Scorer(items, assets, policy=scoring_policy(task.task_id))
     if used != rules.keys():
         raise ValueError("Review inventory does not match this split")
     return scorers

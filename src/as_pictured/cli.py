@@ -113,7 +113,7 @@ def run(args, *, test_url=None):
             prepare_sandbox(out, env.spec.get_robot_spec()["camera"])
         env.trace = stack.enter_context((out / "trace/poses.jsonl").open("x", buffering=1))
         meta = dict(fixture=bool(test_url), agent=agent, task=args.task, model=args.model, effort=args.effort, config=CONFIG,
-                    asset_symmetries=SYMMETRIES, trajectory="trace/trajectory.parquet",
+                    scoring_policy=env.scorer.policy, asset_symmetries=SYMMETRIES, trajectory="trace/trajectory.parquet",
                     simple_rua=subprocess.check_output(["git", "-C", ROOT / "external/SimpleRUA",
                                                         "rev-parse", "HEAD"], text=True).strip())
         if driver:

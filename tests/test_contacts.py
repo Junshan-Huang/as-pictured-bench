@@ -1,5 +1,4 @@
 """Panda contact and object stability regressions without an agent."""
-import json
 import os
 import threading
 import unittest
@@ -36,47 +35,48 @@ class AssetBases(unittest.TestCase):
 
     def test_base_handles_small_tilt_without_preventing_tipover(self):
         import sapien
-        from as_pictured.env import add_base
+        from as_pictured.env import AsPictured, add_base, spawn
         from as_pictured.sources.organizeit import BASE_SIDE_MM, OrganizeItSource, assets_for
-        from simple_rua_envs.organize_it import spawn
         from simple_rua_envs.panda.robot import CONTACT_OFFSET_M, PHYSICS_HZ
-        from simple_rua_envs.panda.scene import create_scene, create_table
 
-        checked = set()
-        for task in OrganizeItSource().tasks("organizeit_candidate8"):
-            src = json.loads((task.directory / "messy.json").read_text())
-            scene = create_scene(PHYSICS_HZ)
-            create_table(scene, **src["table"])
-            assets = assets_for(task.directory, src["items"])
-            for key in sorted((assets.keys() & BASE_SIDE_MM.keys()) - checked):
-                with self.subTest(asset=key):
-                    obj = spawn(scene, task.directory, assets[key], key)
-                    body = obj.entity.find_component_by_type(sapien.physx.PhysxRigidDynamicComponent)
-                    mass, inertia, com = body.mass, body.inertia.copy(), body.cmass_local_pose
-                    add_base(obj, BASE_SIDE_MM[key])
-                    self.assertEqual(body.mass, mass)
-                    np.testing.assert_array_equal(body.inertia, inertia)
-                    np.testing.assert_array_equal(body.cmass_local_pose.p, com.p)
-                    for shape in body.collision_shapes:
-                        shape.set_contact_offset(CONTACT_OFFSET_M)
-                    for angle in (5, 55):
-                        a = np.radians(angle) / 2
-                        obj.set_pose(sapien.Pose(q=[np.cos(a), np.sin(a), 0, 0]))
-                        z = src["table"]["height"] + .0005 - body.compute_global_aabb_tight()[0][2]
-                        obj.entity.set_pose(sapien.Pose([0, 0, z], obj.entity.pose.q))
-                        body.linear_velocity = body.angular_velocity = np.zeros(3)
-                        body.wake_up()
-                        for _ in range(8 * PHYSICS_HZ):
-                            scene.step()
-                        pose = obj.entity.pose * obj.stable.inv()
-                        cosine = pose.to_transformation_matrix()[2, 2]
-                        if angle == 5:
-                            self.assertGreater(cosine, np.cos(np.radians(1)))
-                        else:
-                            self.assertLess(cosine, np.cos(np.radians(45)))
-                    scene.remove_entity(obj.entity)
-                    checked.add(key)
-        self.assertEqual(checked, set(BASE_SIDE_MM))
+        # Use the benchmark table and solver, independently of any particular split.
+        directory = OrganizeItSource().task("oi_0610").directory
+        env = AsPictured.load(directory)
+        for obj in env.objects.values():
+            env.scene.remove_entity(obj.entity)
+        assets = assets_for(directory, [{"asset_id": key} for key in BASE_SIDE_MM])
+        for key, side in BASE_SIDE_MM.items():
+            obj = spawn(env.scene, directory, assets[key], key)
+            with self.subTest(asset=key):
+                body = obj.entity.find_component_by_type(sapien.physx.PhysxRigidDynamicComponent)
+                mass, inertia, com = body.mass, body.inertia.copy(), body.cmass_local_pose
+                add_base(obj, side)
+                self.assertEqual(body.mass, mass)
+                np.testing.assert_array_equal(body.inertia, inertia)
+                np.testing.assert_array_equal(body.cmass_local_pose.p, com.p)
+                for shape in body.collision_shapes:
+                    shape.set_contact_offset(CONTACT_OFFSET_M)
+                # The flat remote still rests on its back when released at 55 degrees.
+                large_angle = 100 if key == "robotwin:glb:079_remotecontrol:6" else 55
+                # The base of chip_can:007 loses support along the 285 degree axis.
+                for angle, axis in ((5, 0), (5, 285), (large_angle, 0)):
+                    a, d = np.radians([angle / 2, axis])
+                    q = [np.cos(a), np.sin(a) * np.cos(d), np.sin(a) * np.sin(d), 0]
+                    obj.set_pose(sapien.Pose(q=q))
+                    z = env.table["height"] + .0005 - body.compute_global_aabb_tight()[0][2]
+                    obj.entity.set_pose(sapien.Pose([0, 0, z], obj.entity.pose.q))
+                    body.linear_velocity = body.angular_velocity = np.zeros(3)
+                    body.wake_up()
+                    for _ in range(8 * PHYSICS_HZ):
+                        env.scene.step()
+                    pose = obj.entity.pose * obj.stable.inv()
+                    cosine = pose.to_transformation_matrix()[2, 2]
+                    if angle == 5:
+                        self.assertGreater(cosine, np.cos(np.radians(1)))
+                        self.assertTrue(body.is_sleeping)
+                    else:
+                        self.assertLess(cosine, np.cos(np.radians(45)))
+            env.scene.remove_entity(obj.entity)
 
 
 @unittest.skipUnless(os.environ.get("SIMPLE_RUA_GPU_TESTS") == "1", "requires SAPIEN and desk assets")

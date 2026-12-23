@@ -79,9 +79,9 @@ def audit(run, *, objects=None, rescore_dir=None):
     directory = OrganizeItSource().task(meta["task"]).directory
     width = invocation["metadata"]["max_width"]
     s = Scorer.from_task(directory, max_width=width)
-    original = Scorer.from_task(directory, max_width=width, **snapshot)
-    changed_assets = original.rules != s.rules
-    revised = changed_assets or legacy_stop
+    original = Scorer.from_task(directory, max_width=width, policy=meta.get("scoring_policy"), **snapshot)
+    rules_changed = original.rules != s.rules or original.policy != s.policy
+    revised = rules_changed or legacy_stop
     reports = []
     timeline = []
     seconds, qualities = [], []
@@ -108,7 +108,7 @@ def audit(run, *, objects=None, rescore_dir=None):
                 m["metrics"] != recorded_metrics or m["success"] != r.success or
                 m["terminated"] != stopped or row["seconds"] <= last_t):
             raise ValueError(f"Score mismatch in {run} at tick {row['tick']}")
-        current = s.update(row["poses"], row, row["seconds"]) if changed_assets else r
+        current = s.update(row["poses"], row, row["seconds"]) if rules_changed else r
         reports.append(current.metrics["placed"])
         seconds.append(row["seconds"])
         poses = row["poses"]
@@ -137,7 +137,8 @@ def audit(run, *, objects=None, rescore_dir=None):
     if revised:
         dest = rescore_dir if rescore_dir is not None else run / "rescored"
         dest.mkdir(exist_ok=True)
-        (dest/"score.json").write_text(json.dumps(dict(config=CONFIG, asset_symmetries=SYMMETRIES, **scores,
+        (dest/"score.json").write_text(json.dumps(dict(config=CONFIG, scoring_policy=s.policy,
+            asset_symmetries=SYMMETRIES, **scores,
             frames_checked=len_log, scored_tick=m["tick"], reason=reason, legacy_early_stop=early_stop,
             **asdict(current)), indent=2))
         with (dest/"progress.jsonl").open("w") as stream:
@@ -148,6 +149,9 @@ def audit(run, *, objects=None, rescore_dir=None):
     if objects is not None:
         for slot, obj in r.objects.items():
             objects.append(dict(task=meta["task"], slot=slot, target=obj["target"],
+                                rule=obj.get("rule", "pose"), score=obj.get("score"),
+                                container=obj.get("container"), inside=obj.get("inside"),
+                                container_upright=obj.get("container_upright"),
                                 position_error_mm=obj["position_error_mm"],
                                 rotation_error_deg=obj["rotation_error_deg"],
                                 placed=obj["placed"], xy_mm=obj["xy_m"]*1000, z_mm=obj["z_m"]*1000,
@@ -159,7 +163,8 @@ def audit(run, *, objects=None, rescore_dir=None):
                  if e["event"] == "motion.begin"), None)
     shutdown_warnings = review_agent_errors(run, meta["agent"], result, m, events)
     return dict(model=meta["model"], harness=meta["agent"], effort=meta["effort"],
-                task=meta["task"], **scores, mean_position_error_mm=r.metrics["mean_position_error_mm"],
+                task=meta["task"], scoring_profile=s.policy["profile"], **scores,
+                mean_position_error_mm=r.metrics["mean_position_error_mm"],
                 mean_rotation_error_deg=r.metrics["mean_rotation_error_deg"],
                 scored_tick=m["tick"], legacy_early_stop=early_stop,
                 frames=len_log, initial=reports[0], peak=max(reports),

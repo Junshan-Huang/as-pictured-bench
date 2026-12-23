@@ -14,11 +14,18 @@ from .base import Task
 DATASET = ROOT / "data/raw/OrganizeIt-Dataset"   # TODO: read configs/paths.toml
 INDEX = DATASET / "metadata/scene_index.csv"
 _ASSETS = tomllib.loads((ROOT / "configs/organizeit_assets.toml").read_text())
+_SCORING = tomllib.loads((ROOT / "configs/organizeit_scoring.toml").read_text())
 SYMMETRIES = _ASSETS["symmetries"]
 HALF_YAW = {"axis": "z", "angle_deg": 180}
 # Compatibility for older analysis scripts that only understand yaw periods.
 YAW_PERIODS = {key: 180 for key, rules in SYMMETRIES.items() if rules == [HALF_YAW]}
 BASE_SIDE_MM = _ASSETS["base_side_mm"]
+
+
+def scoring_policy(task_id):
+    if task_id not in _SCORING["two_stage"]:
+        return dict(profile="v1")
+    return dict(profile="two_stage", **_SCORING["pose"], containers=_SCORING["containers"].get(task_id, {}))
 
 
 class OrganizeItSource:

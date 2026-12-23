@@ -13,14 +13,15 @@ from scipy.spatial.transform import Rotation
 from as_pictured.leaderboard import aggregate_errors, audit, review_agent_errors
 from as_pictured.trajectory import check_robot_frame
 from as_pictured.scoring import CONFIG, Scorer, match_scores
-from as_pictured.sources.organizeit import SYMMETRIES
+from as_pictured.sources.organizeit import SYMMETRIES, scoring_policy
 
 
-def scorer(*, sensitive=True):
+def scorer(*, sensitive=True, policy=None):
     rotation = Rotation.from_euler("x", 90, degrees=True).as_matrix()
     items = [dict(slot=k, asset_id="a", transform=np.eye(4)) for k in ("left", "right")]
     items[1]["transform"][0, 3] = .05
-    return Scorer(items, {"a": dict(stable_rotation=rotation, yaw_sensitive=sensitive)}, time_limit_s=4)
+    return Scorer(items, {"a": dict(stable_rotation=rotation, yaw_sensitive=sensitive)},
+                  time_limit_s=4, policy=policy)
 
 
 def pose(x=0., z=0., yaw=0., tilt=0.):
@@ -50,6 +51,77 @@ class TestMatchScores(unittest.TestCase):
                      ([0, 0], [0, 1]), ([0, 4, 5], [0, .5, 1])]:
             with self.assertRaises(ValueError):
                 match_scores(t, q, 4)
+
+
+class TestTwoStage(unittest.TestCase):
+    def setUp(self):
+        self.policy = scoring_policy("oi_0326")
+        self.s = scorer(policy=self.policy)
+
+    def test_gates_use_full_distance_and_symmetry_adjusted_rotation(self):
+        for p in [pose(-.030), pose(z=.030), pose(-.024, z=.019), pose(yaw=20),
+                  pose(tilt=20), pose(tilt=14, yaw=16), pose(tilt=180), pose(-.04, yaw=90)]:
+            with self.subTest(p=p):
+                poses = dict(left=p, right=pose(.05))
+                item = self.s.compare(poses)["left"]
+                self.assertFalse(item["placed"])
+                self.assertEqual(item["score"], 0)
+                self.assertAlmostEqual(self.s.layout_quality(poses), .5)
+        poses = dict(left=pose(yaw=180), right=pose(.05))
+        self.assertTrue(self.s.compare(poses, position_only=True)["left"]["placed"])
+        self.assertAlmostEqual(scorer(sensitive=False, policy=self.policy).layout_quality(poses), 1)
+        self.assertEqual(scoring_policy("oi_0610"), {"profile": "v1"})
+        self.assertGreater(scorer().layout_quality(poses), .75)
+
+    def test_precision_has_no_floor_and_includes_every_object(self):
+        for p, score in [(pose(), 100), (pose(-.015), 75), (pose(yaw=10), 75),
+                         (pose(-.015, yaw=10), 56.25), (pose(tilt=19), 9.75),
+                         (pose(z=.02999), 100 * (1 - (29.99/30)**2))]:
+            with self.subTest(score=score):
+                poses = dict(left=pose(.05), right=p)
+                obj = self.s.compare(poses)["right"]
+                self.assertTrue(obj["placed"])
+                self.assertEqual(obj["target"], "left")
+                self.assertAlmostEqual(obj["score"], score)
+                self.assertAlmostEqual(self.s.layout_quality(poses), (100 + score) / 200)
+
+    def test_container_is_relative_to_upright_container_and_target_slot(self):
+        items = [dict(slot=k, asset_id=a, transform=np.eye(4)) for k, a in
+                 [("vessel", "v"), ("inside", "a"), ("desk", "a")]]
+        items[2]["transform"][0, 3] = .4
+        assets = {a: dict(stable_rotation=Rotation.from_euler("x", 90, degrees=True).as_matrix(),
+                          yaw_sensitive=True) for a in ("a", "v")}
+        rule = dict(container="vessel", axis_mm=[[0, 0, 0], [0, 0, 150]],
+                    rim_mm=110, radius_mm=35, min_depth_mm=30)
+        s = Scorer(items, assets, policy=dict(self.policy, containers={"inside": rule}))
+        # Identical items can exchange roles. The vessel itself is off target.
+        p = dict(vessel=pose(.1), inside=pose(.4), desk=pose(.11, z=.005, yaw=95))
+        obj = s.compare(p)
+        self.assertEqual(obj["desk"]["target"], "inside")
+        self.assertEqual(obj["desk"]["rule"], "container")
+        self.assertEqual(obj["inside"]["rule"], "pose")
+        self.assertEqual(obj["vessel"]["score"], 0)
+        self.assertEqual(obj["desk"]["score"], 100)
+        self.assertAlmostEqual(s.layout_quality(p), 2/3)
+        # Outside, just touching the rim, through the bottom, across the rim, through a wall.
+        for invalid in [pose(.15), pose(.1, z=.109), pose(.1, z=-.01),
+                        pose(.1, z=.11, tilt=90), pose(.1, z=.005, tilt=35)]:
+            q = p | {"desk": invalid}
+            self.assertFalse(s.compare(q)["desk"]["placed"])
+            self.assertAlmostEqual(s.layout_quality(q), 1/3)
+        # Even a fully inserted object fails if the vessel is tipped over.
+        tipped = p | dict(vessel=pose(.1, tilt=90), desk=pose(.1, tilt=90))
+        obj = s.compare(tipped)["desk"]
+        self.assertTrue(obj["inside"])
+        self.assertFalse(obj["container_upright"])
+        self.assertEqual(obj["score"], 0)
+
+    def test_invalid_policy_fails_at_load(self):
+        for change in [dict(profile="unknown"), dict(rotation_deg=0), dict(position_mm=-1),
+                       dict(containers={"left": dict(container="right", axis_mm=[[0, 0, 0]],
+                                                      rim_mm=15, radius_mm=3, min_depth_mm=5)})]:
+            with self.assertRaises(ValueError):
+                scorer(policy=dict(self.policy, **change))
 
 
 class TestScore(unittest.TestCase):

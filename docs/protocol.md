@@ -4,7 +4,11 @@ The [OrganizeIt leaderboard](../README.md) uses [eight scenes](../splits/organiz
 
 Shared tolerances and timing live in `configs/benchmark.toml`. Orientation
 symmetry is a property of an asset. Local OrganizeIt annotations are keyed by
-the dataset asset ID in `configs/organizeit_assets.toml`.
+the dataset asset ID in `configs/organizeit_assets.toml`. The eight Task Set B
+IDs in `configs/organizeit_scoring.toml` use two-stage scoring. All other IDs,
+including the published leaderboard, use v1. Each new `entry.json` records
+the scoring profile, thresholds and applicable container rules under
+`scoring_policy`. An archive without this field was recorded under v1.
 
 ## Leaderboard entry
 
@@ -74,6 +78,9 @@ object, compare positions in a common frame and recover the stable orientation
 as `R_entity @ R_stable.T` before comparing to the target. SimpleRUA already
 applies the asset's stable rotation when placing the mesh. Keep the continuous
 errors in the private evaluation record alongside the pass flags.
+
+The following tolerances apply to v1. Task Set B uses the two strict
+[pose thresholds](#task-set-b) for placement and stable success.
 
 | check | tolerance |
 |---|---|
@@ -249,12 +256,48 @@ Efficiency Score rewards making progress early and keeping it. A quick but poor
 submission earns little credit. A last-second correction improves Final Match
 but has little effect on Efficiency Score.
 
+### Task Set B
+
+1. **Correctness.** For each candidate pair of the same asset ID, measure
+   the Euclidean distance `d` in 3D (mm, including height) and the shortest
+   symmetry-aware 3D rotation `θ` (degrees). Placement requires **both**
+   `d < 30` and `θ < 20`. A failed pair scores zero. The position-only
+   diagnostic checks just the distance for ordinary objects.
+2. **Precision.** For a passing pair, use
+   `q = 100 × (1 − (d/30)²) × (1 − (θ/20)²)`. There is no base award.
+   Either factor approaches zero at its threshold. For example, a 15 mm
+   offset earns 75 with perfect orientation and 56.25 with a 10° error.
+3. **Assignment and aggregation.** Within each asset ID, maximize the number
+   of placed items and break ties by total precision score. Use that same
+   assignment for placement and scoring. The layout quality `Q(t)` is the
+   arithmetic mean over **all** objects, including zeros. Eight perfect
+   objects and one miss give 88.89. The initial-gap normalization and time
+   integral below apply unchanged.
+
+**Container rule.** A declared content target replaces its pose test with
+a binary relation. Award 100 if the container is upright (local Z within 15°
+of world up) and the content is inside, otherwise 0. Score the container
+itself against its own goal pose, even when both objects have moved together.
+The rule applies to the inserted item in `oi_0930` and `oi_0757` only.
+The second item lying on the desk in `oi_0930` keeps its ordinary pose test.
+
+The cylindrical interior is defined in the container's stable frame, with
+the base at height zero. Transform the configured content centreline into
+that frame. Its lower end must be above or on the base and at least 30 mm
+below the rim. Both ends of the segment clipped to the rim must be within
+the configured radial clearance. This rejects objects lying across the
+opening or crossing a side wall. The recorded pose errors for the contents
+remain diagnostic. The relation also governs their position-only flag.
+
 ### Goal Match at a frame
+
+The published v1 profile uses the following per-object formula and matching
+steps. Both profiles use the initial-gap normalization in step 3.
 
 For each actual object and candidate target of the same asset, let `d` be
 horizontal centre distance in mm, `h` absolute height difference in mm, and
 `θ` the shortest symmetry-aware 3D rotation error in degrees, defined below.
-The same scales and weights apply to every scene.
+The same scales and weights apply to every v1 scene.
 
 ```text
 P = 1 / (1 + (d / 60)² + (h / 40)²)
@@ -324,7 +367,7 @@ as long within the budget.
 
 Do not clip errors at the success thresholds. Use the existing one-to-one
 placement assignment for both errors.
-Identical assets are interchangeable. Among assignments with the same number
+Identical assets are interchangeable. In v1, among assignments with the same number
 of passes, the evaluator minimizes the sum of the hyperbolic tangent of each
 pair’s mean tolerance-normalized error.
 

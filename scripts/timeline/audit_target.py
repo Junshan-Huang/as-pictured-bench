@@ -55,7 +55,9 @@ def audit(run):
         raise ValueError("Wrong terminal time or termination status")
 
     frames = list(lines(run / "video/frames.jsonl"))
+    entry = json.loads((run / "entry.json").read_text())
     scorer = Scorer.from_task(OrganizeItSource().task(inv["task"]).directory,
+                              policy=entry.get("scoring_policy"),
                               time_limit_s=metadata["time_limit_s"], max_width=metadata["max_width"])
     samples = read_trajectory(trace / "trajectory.parquet")
     for i, (frame, (row, report)) in enumerate(zip(frames, samples, strict=True)):

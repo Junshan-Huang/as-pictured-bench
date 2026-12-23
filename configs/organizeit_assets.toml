@@ -19,8 +19,16 @@
 "robotwin:glb:021_cup:0" = [{ axis = "z", angle_deg = "free" }]
 "objaverse:obj:spoon:15" = [{ axis = "y", angle_deg = 180 }]
 "objaverse:obj:fork:6" = [{ axis = "y", angle_deg = 180 }]
+"sketchfab:glb:pen_holder:li_osh_06d79ffd2e254fff89a591d7a28666d5" = [{ axis = "z", angle_deg = "free" }]
+"sketchfab:glb:raw_meat_4:plaggy_f49758b8fde1451fa401edb8b86cd6f1" = [{ axis = "z", angle_deg = 180 }]
+"lightwheel:obj:oil_and_vinegar_bottle:005" = [{ axis = "z", angle_deg = 90 }]
+"objaverse:glb:table_lamp:1" = [{ axis = "z", angle_deg = 180 }]
+"sketchfab:glb:skincare_cream_jar:productviz_ccf4247aaf5949a3835974784075e03f" = [{ axis = "z", angle_deg = "free" }]
+"gso:obj:Now_Designs_Bowl_Akita_Black" = [{ axis = "z", angle_deg = "free" }]
+"robotwin:glb:058_markpen:2" = [{ axis = "y", angle_deg = "free" }]
+"robotwin:urdf:tape:004" = [{ axis = "z", angle_deg = "free" }, { axis = "y", angle_deg = 180 }]
 
-# Side length of the two inscribed squares supporting each round base.
+# Side length of the two inscribed squares supporting each contact face.
 [base_side_mm]
 "objaverse:glb:mirror:2" = 76
 "sketchfab:glb:bath_body_works_sw_fragrance:lzyassoul_099fb578bfe7415596c4453169849a61" = 25
@@ -29,3 +37,12 @@
 "lightwheel:obj:mayonnaise:004" = 35.3
 "lightwheel:obj:salt_and_pepper_shaker:004" = 24.5
 "objaverse:obj:coffee_cup:16" = 39.5
+"robotwin:glb:099_fan:4" = 43.5
+"objaverse:glb:table_lamp:1" = 74
+"sketchfab:glb:dove_flat_bottle:unknownspace_18c4461bd0494b65b2abadb713bbf5a9" = 22
+"sketchfab:glb:skincare_cream_jar:productviz_ccf4247aaf5949a3835974784075e03f" = 18
+"lightwheel:obj:spray:004" = 28.5
+"robotwin:urdf:chip_can:007" = 44.5
+"robotwin:glb:079_remotecontrol:6" = 29
+"robotwin:urdf:chip_can:003" = 45
+"robotwin:urdf:snack_box:034" = 35
