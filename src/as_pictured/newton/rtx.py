@@ -60,12 +60,18 @@ def apply_maps(world, stage):
 
 
 class RTX:
-    def __init__(self, w, *, pbr=False):
+    def __init__(self, w, *, pbr=False, mark=lambda _: None):
+        mark("viewer")
         from newton.viewer import ViewerRTX
 
         self.w = w
 
         class SensorViewer(ViewerRTX):
+            def _init_ovrtx(self):
+                mark("ovrtx_init")
+                super()._init_ovrtx()
+                mark("first_render")
+
             def _add_camera_lights_and_render_product(self):
                 super()._add_camera_lights_and_render_product()
                 product = self.stage.GetPrimAtPath(self._render_product_path)
@@ -77,7 +83,9 @@ class RTX:
         v = self.viewer = SensorViewer(
             width=960, height=720, headless=True, async_rendering=False, environment="none"
         )
+        mark("bind_model")
         v.set_model(w.model)
+        mark("scene")
         from pxr import Gf, UsdLux
 
         dome = UsdLux.DomeLight.Define(v.stage, "/root/Softbox")
@@ -97,9 +105,24 @@ class RTX:
                 side.GetRadiusAttr().Set(.14)
             v.begin_frame(0.)
             v.log_state(w.state)
+            mark("materials")
             apply_maps(w, v.stage)
             v.end_frame()
             self.frame = 1
+
+    def close(self):
+        if self.viewer is None:
+            return
+        import ovrtx
+
+        # ViewerRTX uses OVRTX's default keep-alive. Clear it using the
+        # documented temporary renderer so encoding does not hold driver
+        # shader-cache locks or the shared graphics resources.
+        self.viewer.close()
+        self.viewer = None
+        if self.frame:
+            config = ovrtx.RendererConfig(keep_system_alive=False, log_level="error")
+            ovrtx.Renderer(config=config).destroy()
 
     def rgb(self):
         v = self.viewer

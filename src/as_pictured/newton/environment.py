@@ -20,9 +20,10 @@ class NewtonEpisode(AsPictured):
     controller = Controller
     load = staticmethod(load)
 
-    def __init__(self, task_id, assets):
+    def __init__(self, task_id, assets, *, mark=lambda _: None):
         if not hasattr(AsPictured, "render_sample"):
             raise RuntimeError("Newton requires SimpleRUA with Panda controller and renderer hooks")
+        mark("task")
         task = OrganizeItSource().task(task_id)
         self.directory = folder = assets / task_id
         rig = json.loads((folder / "rig.json").read_text())
@@ -30,10 +31,13 @@ class NewtonEpisode(AsPictured):
         width = GRIPPERS[self.gripper]
         self.scorer = Scorer.from_task(task.directory, max_width=width)
         self.trace = self.last_report = None
+        mark("world")
         self.world = w = World(folder, ground_color=.94)
-        self.camera = RTX(w, pbr=True)
+        self.camera = RTX(w, pbr=True, mark=mark)
         try:
+            mark("goal_settle")
             goal = self.still("goal")
+            mark("start_settle")
             start = self.still("start")
             self.spec = TaskSpec(task_id, self.instruction, rig["robot"], start, CAMERA_HZ, goal,
                                  metadata=dict(simulator="newton", renderer="ViewerRTX", gripper=self.gripper,
@@ -67,5 +71,5 @@ class NewtonEpisode(AsPictured):
             super().close()
         finally:
             if self.camera is not None:
-                self.camera.viewer.close()
+                self.camera.close()
                 self.camera = None

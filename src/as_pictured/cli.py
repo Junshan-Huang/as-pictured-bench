@@ -95,8 +95,8 @@ def run(args, *, test_url=None):
     with stack:
         driver = None
         if newton:
-            from .newton.environment import NewtonEpisode
-            env = NewtonEpisode(args.task, newton)
+            from .newton.startup import open_episode
+            env = open_episode(args.task, newton, out / "trace/newton_startup.jsonl")
         elif profile_path:
             from simple_rua.recording.target import Camera
             from simple_rua_envs.panda.target import Profile, TargetPanda

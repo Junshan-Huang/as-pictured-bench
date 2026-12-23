@@ -10,7 +10,7 @@ Use the matching SimpleRUA checkout at `b49d86d` (dev/newton). Its Panda control
 set -euo pipefail
 out=output/$(date +%y%m%d-%H%M%S)-newton-eval
 mkdir -p "$out/tmp"
-export TMPDIR="$PWD/$out/tmp" XDG_CACHE_HOME="$PWD/$out/tmp/cache" WARP_CACHE_PATH="$PWD/$out/tmp/warp"
+export TMPDIR="$PWD/$out/tmp"
 export UV_CACHE_DIR="$PWD/$out/tmp/uv" PYTHONPATH="$PWD/src:$PWD/external/SimpleRUA/src"
 export PYGLET_HEADLESS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 uv venv --python 3.12 "$out/env"
@@ -31,6 +31,20 @@ ViewerRTX renders the same 960 × 720 camera with restored material maps, side l
 
 The live run exports raw pose and metric JSONL, a checked trajectory, host events, scene video, replay and audited `scores.json`. Model requests and token counters remain in `trace/`. Use `as_pictured.leaderboard.audit(run, newton=True)` to check a Newton run. The default leaderboard rejects these experiments. The virtual target clock is separate and cannot be selected with this backend.
 
+## RTX startup and caches
+
+Reuse the same persistent cache directories for all runs on a host. The commands above keep your existing environment. On Linux, [OVRTX 0.7 stores writable caches](https://nvidia-omniverse.github.io/ovrtx/0.7.0/core/renderer_configuration.html#cache-locations) under `$XDG_CACHE_HOME/ovrtx/0.7.0` when the base is absolute, otherwise under `$HOME/.cache/ovrtx/0.7.0`. Warp handles its own versioned kernel cache and respects `WARP_CACHE_PATH`. If a previous launch used a custom cache, export the same absolute paths before starting Python. Keep caches on a host-local disk. Changing these paths for every output folder forces repeated compilation.
+
+The first [ViewerRTX frame](https://newton-physics.github.io/newton/latest/guide/visualization.html#rtx-viewer) can spend several minutes compiling shaders. To prepare a machine before starting a batch, run the optional command below after exporting one scene. It uses the live camera, original materials and both full 40-frame settling periods. It does not start a model, enter the sandbox, advance the episode clock or score an episode.
+
+```bash
+"$py" -Bu -m as_pictured.newton.startup --newton-assets "$out/live" --task "$task" --output "$out/warmup"
+```
+
+The output directory must be new. Check `goal.png`, `start.png` and `newton_startup.jsonl`. Live runs also write this trace under `trace/`. Each row marks the start of a phase on the host monotonic and UTC clocks. Subtract consecutive `mono_ns` values for durations. The interval from `ovrtx_init` to `first_render` includes renderer creation and USD loading. `ready` marks completion of the camera and task specification. Sandbox setup, the physics worker and agent startup follow separately. The viewer still renders each live observation from the episode state.
+
+After capture, the live episode clears [OVRTX's default graphics retention](https://nvidia-omniverse.github.io/ovrtx/0.7.0/core/renderer_configuration.html#startup-render-mode-availability) before video encoding. This releases the driver shader cache for the next episode. Overlapping two **active** RTX renderers can still cause a second shader compilation. Warm each intended concurrency level before measuring throughput.
+
 ## Panda motion and actuator model
 
 The controller accepts waypoints at the same API and plans at 250 Hz. Within each segment a natural cubic spline connects the Cartesian IK samples in joint space. A five-sample moving average of the time parameter eases acceleration at the ends. Each commanded waypoint is a stop. Cubic Hermite interpolation provides the intermediate samples for two 2 ms physics steps. The planner checks position, speed, acceleration and jerk on that grid and lengthens the segment as needed. The reverse path uses the same planner on the last 100 ms of measured joint positions.
@@ -50,7 +64,7 @@ set -eu
 : "${RECORDINGS:?set the absolute path to the recorded Set B run}"
 out=output/$(date +%y%m%d-%H%M%S)-newton-b
 mkdir -p "$out/tmp"
-export TMPDIR=$PWD/$out/tmp XDG_CACHE_HOME=$PWD/$out/tmp/cache WARP_CACHE_PATH=$PWD/$out/tmp/warp
+export TMPDIR="$PWD/$out/tmp"
 export PYTHONPATH=$PWD/src PYGLET_HEADLESS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 src=scripts/newton
 uv venv --python 3.12 "$out/env"
