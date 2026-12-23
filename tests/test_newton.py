@@ -48,12 +48,71 @@ class TestNewton(unittest.TestCase):
         result, _ = self.move("move_l", points=[[*target[:2], .2, *quat]])
         self.assertEqual(result.motion, "completed")
         self.move("gripper", width=.085)
-        result, _ = self.move("move_xyzyaw", points=[[.4735, .277, .16, -51], [.4735, .277, .03, -51]])
+        result, lowest = self.move("move_xyzyaw", points=[[.4735, .277, .16, -51], [.4735, .277, .03, -51]])
         self.assertEqual((result.motion, result.waypoint), ("stalled", 2))
         retreat, = [e for e in self.events if e.kind == "motion.backtrack"]
         self.assertGreaterEqual(retreat.data["force_n"], 50.)
         self.assertEqual(retreat.tick - retreat.data["source_tick"], 25)
-        self.assertGreater(p.measure()["xyz"][2], .14)
+        crossing, = [e for e in self.events if e.kind == "motion.wrist_limit"]
+        self.assertEqual(crossing.tick + 1, retreat.tick)
+        self.assertIn(crossing.data["substep"], (1, 2))
+        self.assertLess(crossing.data["previous_substep_n"], 50.)
+        self.assertGreaterEqual(crossing.data["force_n"], 50.)
+        self.assertLess(retreat.data["force_n"], 80.)
+        # Travel over 100 ms depends on approach speed. Verify the measured
+        # return pose and clearance instead of assuming a fixed flight height.
+        np.testing.assert_allclose(p.arm.qpos[:7], retreat.data["target"], atol=.001)
+        self.assertGreater(p.measure()["xyz"][2], lowest + .005)
+        self.assertFalse(p.touching())
+
+    def test_off_center_pen_lift_and_release(self):
+        from scipy.spatial.transform import Rotation
+
+        p = self.control
+        w = p.sim.world
+        q = np.array([.24693385, -.43587145, .11100859, -2.59086609, .05615988,
+                      2.15662217, 1.10196376, .0250057, .0250057])
+        w.place(q, w.meta["start"])
+        p.target[:] = p.sim.q[:9] = q
+        p.arm.read()
+        for _ in range(25):
+            p.advance()
+
+        def pen():
+            state = p.sim.a.body_q.numpy()
+            tcp, obj = state[p.arm.tip], state[w.ids["pen-1-1"]]
+            orientation = Rotation.from_quat(tcp[3:]).inv() * Rotation.from_quat(obj[3:])
+            return obj[2], orientation.apply([0, 1, 0])
+
+        self.move("move_xyzyaw", points=[[.181, -.117, .1, -66.3], [.181, -.117, .013, -66.3]])
+        self.move("gripper", width=0.)
+        z, axis = pen()
+        self.assertEqual(len(p.touching()), 2)
+        result, _ = self.move("move_xyzyaw", points=[[.181, -.117, .1, -66.3], [.24, 0., .3, -66.3]])
+        self.assertEqual(result.motion, "completed")
+        for _ in range(500):
+            p.advance()
+        lifted, now = pen()
+        self.assertGreater(lifted - z, .25)
+        self.assertGreater(now @ axis, np.cos(np.deg2rad(5)))
+        self.move("gripper", width=.05)
+        self.assertFalse(p.touching())
+        self.assertLess(pen()[0], lifted - .15)
+
+    def test_holder_braking_slip(self):
+        p = self.control
+        for _ in range(100):
+            p.advance()
+        self.move("move_xyzyaw", points=[[.4725, .279, .22, 90], [.4725, .279, .088, 90]])
+        self.move("gripper", width=.076)
+        self.move("move_xyzyaw", points=[[.4725, .279, .12, 90]])
+        for _ in range(600):
+            p.advance()
+        result, _ = self.move("move_xyzyaw", points=[[.493, .132, .12, 90], [.493, .132, .0885, 90]])
+        self.assertEqual(result.motion, "completed")
+        self.move("gripper", width=.14)
+        xy = p.snapshot()["poses"]["pen_holder-1-1"][:2]
+        self.assertLess(np.linalg.norm(np.subtract(xy, [.4914, .1281])), .005)
 
     def test_phone_approach_without_wrist_impulse(self):
         # oi_0930, Opus 5.6 motion 50. The old J7 drive saturated in both

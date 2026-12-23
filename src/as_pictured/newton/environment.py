@@ -10,10 +10,11 @@ from simple_rua_envs.panda.robot import CAMERA_HZ, DEFAULT_GRIPPER, GRIPPERS, PH
 from ..env import AsPictured
 from ..scoring import Scorer
 from ..sources.organizeit import OrganizeItSource
-from .controller import ACCELERATION, JERK, Controller, load
+from .controller import (ACCELERATION, APPROACH_HEIGHT, APPROACH_SPEED, BRAKING_ACCELERATION,
+                         JERK, WRIST_APPROACH_SPEED, Controller, load)
 from .dynamics import DT
 from .rtx import RTX
-from .world import ARMATURE, World
+from .world import ARMATURE, FINGER_STIFFNESS, World
 
 
 class NewtonEpisode(AsPictured):
@@ -45,7 +46,13 @@ class NewtonEpisode(AsPictured):
                                                contact_physics=dict(solver="SolverMuJoCo", timestep_s=DT,
                                                                     substeps=2, wrist_limit_n=WRIST_LIMIT_N,
                                                                     armature_kg_m2=ARMATURE,
-                                                                    path="cubic_hermite_500hz_v1",
+                                                                    path="cubic_hermite_500hz_v2",
+                                                                    finger_stiffness_n_m=FINGER_STIFFNESS,
+                                                                    tcp_approach_m_s=APPROACH_SPEED,
+                                                                    tcp_approach_height_m=APPROACH_HEIGHT,
+                                                                    wrist_approach_m_s=WRIST_APPROACH_SPEED,
+                                                                    braking_m_s2=BRAKING_ACCELERATION,
+                                                                    link5_hulls=3,
                                                                     joint_accel_rad_s2=ACCELERATION.tolist(),
                                                                     joint_jerk_rad_s3=JERK.tolist(),
                                                                     backtrack_ticks=BACKTRACK_TICKS),

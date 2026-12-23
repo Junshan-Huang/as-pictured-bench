@@ -12,6 +12,9 @@ from scipy.spatial.transform import Rotation
 # Joint-side rotor inertia in kg m², following MuJoCo Menagerie's Panda.
 # Pinocchio's link inertias and the two linear fingers do not include this.
 ARMATURE = 0.1
+# Per-finger drive stiffness in N/m. A 12 mm rod at zero commanded
+# opening deflects each finger 6 mm and produces about 6 N per pad.
+FINGER_STIFFNESS = 1000.0
 
 
 def xf(v):
@@ -110,7 +113,7 @@ class World:
         b.joint_q[:] = self.meta["home"]
         b.joint_target_q[:] = b.joint_q
         b.joint_armature[:7] = [ARMATURE] * 7
-        b.joint_target_ke[:] = [1500.0] * 7 + [400.0] * 2
+        b.joint_target_ke[:] = [1500.0] * 7 + [FINGER_STIFFNESS] * 2
         b.joint_target_kd[:] = [85.0] * 7 + [20.0] * 2
         b.joint_effort_limit[:] = [87.0] * 4 + [12.0] * 3 + [10.0] * 2
         b.joint_target_mode[:] = [int(nt.JointTargetMode.POSITION_VELOCITY)] * 9

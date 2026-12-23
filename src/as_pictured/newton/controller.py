@@ -9,7 +9,7 @@ from scipy.interpolate import CubicSpline
 from sapien import Pose
 from sapien.wrapper.pinocchio_model import PinocchioModel
 from simple_rua_envs.panda.motion import JOINT_ACCELERATION, JOINT_SPEED, segment_ticks
-from simple_rua_envs.panda.physics import Physics
+from simple_rua_envs.panda.physics import Physics, WRIST_LIMIT_N
 from simple_rua_envs.panda.robot import ARM_DAMPING, PHYSICS_HZ
 
 from .dynamics import DT, Dynamics
@@ -20,6 +20,14 @@ from .world import ARMATURE
 # nominal acceleration ceiling and leave headroom for tracking error.
 ACCELERATION = np.minimum(JOINT_ACCELERATION, [15., 7.5, 10., 12.5, 15., 20., 20.])
 JERK = np.array([7500., 3750., 5000., 6250., 7500., 10000., 10000.])
+
+
+# Downward speed targets in m/s for the TCP in the work area and the
+# rigid wrist hardware at the table surface. No object poses are used.
+APPROACH_SPEED = .12
+WRIST_APPROACH_SPEED = .03
+APPROACH_HEIGHT = .12
+BRAKING_ACCELERATION = 1.0
 
 
 def substep_velocity(q, ends):
@@ -65,10 +73,36 @@ class Arm:
 
 
 class Controller(Physics):
-    def sample_segment(self, knots):
+    def approach_ticks(self, curve):
+        """Estimate a segment duration from the robot geometry and known table plane."""
+        # Probe the normalized path in a private FK buffer. Never inspect the
+        # live object state or run collision detection in the planner.
+        m, fk = self.model, self.kinematics
+        cam, geom = self.camera_body, self.camera_geom
+        t = np.linspace(0, 1, 65)
+        heights = np.empty((len(t), 3))
+        for i, q in enumerate(curve(t*t*(3-2*t))):
+            fk.qpos[:7] = q
+            mujoco.mj_kinematics(m, fk)
+            vertical = fk.xmat[cam, 6:9]
+            bottom = fk.xpos[cam, 2] + vertical @ m.geom_pos[geom] - abs(vertical) @ m.geom_size[geom]
+            # The sixth link can approach the table even while the TCP rises
+            # (e.g. a wrist roll). Bound its descent independently of the camera.
+            link_z = fk.xpos[self.link6, 2] + (self.link6_vertices @ fk.xmat[self.link6, 6:9]).min()
+            heights[i] = fk.xpos[self.tip_body, 2], bottom, link_z
+        heights -= self.origin[2]
+        clearance = np.maximum(heights[1:] - [APPROACH_HEIGHT, 0., 0.], 0.)
+        limits = np.array([APPROACH_SPEED, WRIST_APPROACH_SPEED, WRIST_APPROACH_SPEED])
+        speed = np.sqrt(limits**2 + 2 * BRAKING_ACCELERATION * clearance)
+        seconds = np.max(-np.diff(heights, axis=0) * (len(t) - 1) / speed)
+        return int(np.ceil(seconds * PHYSICS_HZ))
+
+    def sample_segment(self, knots, *, retreat=False):
         """Keep waypoint stops, smooth IK knots and bound the sampled joint accelerations."""
         curve = CubicSpline(np.linspace(0, 1, len(knots)), knots, bc_type="natural")
         n = segment_ticks(knots)
+        if not retreat:
+            n = max(n, self.approach_ticks(curve))
         while n < 89 * PHYSICS_HZ:
             t = np.arange(n + 1) / n
             # Ease acceleration into and out of each stop over four control ticks.
@@ -112,7 +146,7 @@ class Controller(Physics):
         return (v + tau / ARM_DAMPING).reshape(-1, 2, 7)
 
     def retreat_targets(self, knots):
-        path = self.sample_segment(knots)
+        path = self.sample_segment(knots, retreat=True)
         return path, self.arm_velocity_targets(path, [len(path)], self.arm.qpos)
 
     def bind(self, env, gripper):
@@ -127,11 +161,24 @@ class Controller(Physics):
         if not np.allclose(m.actuator_gainprm[1:14:2, 0], ARM_DAMPING):
             raise ValueError("Unexpected Panda velocity drive gains")
         self.data = self.sim.solver.mj_data
+        self.kinematics = mujoco.MjData(m)
+        self.tip_body = m.body("panda_panda_hand_tcp").id
+        self.link6 = m.body("panda_panda_link6").id
+        shape, = self.sim.world.meta["bodies"]["panda_link6"]["collision"]
+        if not np.allclose(shape["pose"], [0., 0., 0., 0., 0., 0., 1.]):
+            raise ValueError("Expected the sixth link mesh in its link frame")
+        with np.load(self.sim.world.folder / "panda_link6.npz") as arrays:
+            self.link6_vertices = arrays[shape["vertices"]]
+        self.camera_body = m.body("panda_camera_link").id
+        self.camera_geom, = np.flatnonzero(m.geom_bodyid == self.camera_body)
+        if (m.geom_type[self.camera_geom] != mujoco.mjtGeom.mjGEOM_BOX or
+                not np.allclose(m.geom_quat[self.camera_geom], [1., 0., 0., 0.])):
+            raise ValueError("Expected the wrist camera collision box in its link frame")
         self.wrist = m.body("panda_panda_hand").id
         self.weight = m.body_subtreemass[self.wrist] * m.opt.gravity
         self.fingers = {m.body("panda_" + name).id: name for name in ("panda_leftfinger", "panda_rightfinger")}
         self.target = self.sim.q[:9].copy()
-        self.force = 0.
+        self.force = self.previous_force = 0.
         self.second_velocity = None
 
     def targets(self, fingers, position, velocity):
@@ -146,6 +193,8 @@ class Controller(Physics):
         sim = self.sim
         sim.q[:9] = (sim.q[:9] + self.target) * .5
         self.force = 0.
+        if self.job and self.job["start"] == self.tick:
+            self.previous_force = None
         for i in range(2):
             if i:
                 sim.q[:9] = self.target
@@ -157,7 +206,18 @@ class Controller(Physics):
                 # World-aligned interaction force at the hand's incoming joint.
                 mujoco.mj_rnePostConstraint(self.model, self.data)
                 load = self.data.cfrc_int[self.wrist, 3:] + self.weight
-                self.force = max(self.force, float(np.linalg.norm(load)))
+                force = float(np.linalg.norm(load))
+                if self.force < WRIST_LIMIT_N <= force and "interrupted" not in self.job:
+                    # Cancel the pending drive now. Still integrate the remainder
+                    # of this tick and let the regular 100 ms retreat run once.
+                    self.target[:7] = sim.q[:7] = sim.a.joint_q.numpy()[:7]
+                    self.second_velocity = None
+                    sim.qd[:7] = 0.
+                    self.mark("motion.wrist_limit", step=self.step, waypoint=self.job["index"] + 1,
+                              substep=i + 1, simulation_s=(2*self.tick + i + 1) * DT,
+                              force_n=force, previous_substep_n=self.previous_force)
+                self.force = max(self.force, force)
+                self.previous_force = force
         self.arm.read()
 
     def wrist_force(self):
