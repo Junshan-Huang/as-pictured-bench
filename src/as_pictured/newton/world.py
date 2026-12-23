@@ -5,6 +5,7 @@ import json
 import newton as nt
 import numpy as np
 import warp as wp
+from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
 
@@ -21,7 +22,30 @@ def matrix(a):
     return wp.mat33(*np.asarray(a).flatten().tolist())
 
 
-def add_shapes(b, i, data, arrays, render):
+def link5_hulls(data, arrays):
+    """Split the bent Panda forearm into its two joint housings and the bridge."""
+    # A single STL hull closes the recess where the hand folds back. As in
+    # MuJoCo Menagerie, use three hulls. Assign whole visual triangles so
+    # crossing a section boundary never cuts away part of the robot.
+    parts = []
+    for s in data["visual"]:
+        p = s["pose"]
+        v = Rotation.from_quat(p[3:]).apply(arrays[s["vertices"]]) + p[:3]
+        parts.append(v[arrays[s["faces"]]])
+    triangles = np.concatenate(parts)
+    group = np.searchsorted([-.145, -.055], triangles[:, :, 2].mean(axis=1))
+    for i in range(3):
+        points = triangles[group == i].reshape(-1, 3)
+        hull = ConvexHull(points)
+        faces = hull.simplices.copy()
+        a, b, c = points[faces].transpose(1, 0, 2)
+        reverse = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
+        faces[reverse] = faces[reverse, ::-1]
+        vertices, indices = np.unique(faces.ravel(), return_inverse=True)
+        yield nt.Mesh(points[vertices], indices, compute_inertia=False, maxhullvert=len(vertices))
+
+
+def add_shapes(b, i, data, arrays, render, *, split_link5=False):
     base = xf(data["pose"]) if i == -1 else wp.transform_identity()
 
     def loc(s):
@@ -29,7 +53,10 @@ def add_shapes(b, i, data, arrays, render):
 
     for s in data["collision"]:
         cfg = b.ShapeConfig(density=0, mu=s["mu"], restitution=s["restitution"], is_visible=False)
-        if "box" in s:
+        if split_link5 and len(data["collision"]) == 1:
+            for hull in link5_hulls(data, arrays):
+                b.add_shape_convex_hull(i, mesh=hull, cfg=cfg)
+        elif "box" in s:
             x, y, z = s["box"]
             b.add_shape_box(i, xform=loc(s), hx=x, hy=y, hz=z, cfg=cfg)
         elif "cylinder" in s:
@@ -74,6 +101,7 @@ class World:
             xform=xf(bodies["panda_link0"]["pose"]),
             floating=False,
             collapse_fixed_joints=False,
+            # The URDF only declares joints. Collision shapes are added below.
             enable_self_collisions=False,
         )
         self.links = {label.split("/")[-1]: i for i, label in enumerate(b.body_label)}
@@ -110,7 +138,7 @@ class World:
                 assert name in ("table", "pedestal"), name
                 i = -1
             with np.load(folder / (name + ".npz")) as arrays:
-                add_shapes(b, i, data, arrays, render)
+                add_shapes(b, i, data, arrays, render, split_link5=name == "panda_link5")
         assert list(self.ids) == self.slots
         b.add_shape_box(
             -1, xform=xf([0, 0, -0.02, 0, 0, 0, 1]), hx=10, hy=10, hz=0.02, color=(ground_color,) * 3
