@@ -1,0 +1,163 @@
+"""Export SAPIEN geometry once. No SAPIEN imports in the Newton runtime."""
+
+import argparse
+import json
+import time
+import tomllib
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import numpy as np
+import sapien
+from PIL import Image
+from simple_rua_envs.panda.robot import PANDA, observe
+
+from as_pictured import ROOT
+from as_pictured.env import make
+
+
+def pose(p):
+    return np.r_[p.p, p.q[1:], p.q[0]].tolist()
+
+
+def save_body(out, ent):
+    arrays = {}
+
+    def put(a):
+        key = f"a{len(arrays)}"
+        arrays[key] = a
+        return key
+
+    visual, collision = [], []
+    for shape in ent.find_component_by_type(sapien.render.RenderBodyComponent).render_shapes:
+        scale = getattr(shape, "scale", None)
+        if hasattr(shape, "half_size"):
+            scale = shape.half_size
+        if hasattr(shape, "radius"):
+            scale = [shape.half_length, shape.radius, shape.radius]
+        for part in shape.parts:
+            m = part.material
+            row = {
+                "pose": pose(shape.local_pose),
+                "color": m.base_color[:3],
+                "roughness": m.roughness,
+                "metallic": m.metallic,
+                "vertices": put(part.vertices * np.asarray(scale, np.float32)),
+                "faces": put(part.triangles),
+                "normals": put(part.get_vertex_normal()),
+            }
+            tex = m.base_color_texture
+            if tex:
+                im = Image.fromarray(tex.download()[:, :, :3])
+                im.thumbnail((4096, 2048) if ent.name == "table" else (2048, 2048), Image.Resampling.LANCZOS)
+                row.update(uv=put(part.get_vertex_uv()), texture=put(np.asarray(im)))
+            visual.append(row)
+    (body,) = [b for b in ent.components if hasattr(b, "collision_shapes")]
+    for shape in body.collision_shapes:
+        mat = shape.physical_material
+        row = {"pose": pose(shape.local_pose), "mu": mat.dynamic_friction, "restitution": mat.restitution}
+        if hasattr(shape, "half_size"):
+            row.update(box=shape.half_size.tolist())
+        elif hasattr(shape, "radius"):
+            row.update(cylinder=[shape.radius, shape.half_length])
+        else:
+            row.update(vertices=put(shape.vertices * shape.scale), faces=put(shape.triangles))
+        collision.append(row)
+    data = {"visual": visual, "collision": collision, "pose": pose(ent.pose)}
+    if hasattr(body, "mass"):
+        com = body.cmass_local_pose
+        r = com.to_transformation_matrix()[:3, :3]
+        data.update(com=com.p.tolist(), mass=body.mass, inertia=(r @ np.diag(body.inertia) @ r.T).tolist())
+    np.savez(out / (ent.name + ".npz"), **arrays)
+    return data
+
+
+def robot(path):
+    xml = ET.parse(PANDA)
+    for link in xml.findall("link"):
+        for geom in link.findall("visual") + link.findall("collision"):
+            link.remove(geom)
+    for j in xml.findall("joint"):
+        if j.get("type") == "prismatic":
+            j.find("limit").set("upper", "0.07")
+            if j.find("mimic") is not None:
+                j.remove(j.find("mimic"))
+    xml.write(path)
+
+
+def export(task, out, episode, frames):
+    out.mkdir(parents=True, exist_ok=True)
+    e = make(task)
+    objects = e.scene.objects
+
+    def poses():
+        return {k: pose(o.entity.pose) for k, o in objects.items()}
+
+    goal = poses()
+    obs = observe(e.scene.scene, e.camera)
+    Image.fromarray(obs).save(out / "sapien_goal.png")
+    info = {
+        ent.name: save_body(out, ent)
+        for ent in e.scene.scene.entities
+        if ent.name != "ground" and ent.find_component_by_type(sapien.render.RenderBodyComponent)
+    }
+    robot(out / "panda.urdf")
+    if episode:
+        raw = episode / "raw/poses.jsonl"
+        with raw.open() as f:
+            samples = [json.loads(line) for line in f]
+        moving = [s for s in samples if s["moving"]]
+        assert len(moving) >= frames
+        rows = [samples[0]] + [moving[i] for i in np.linspace(0, len(moving) - 1, frames, dtype=int)]
+    else:
+        rows = []
+
+    def set_state(s):
+        e.arm.qpos = s["state"]["joints"] + s["state"]["finger_joints"]
+        for name, v in s["poses"].items():
+            objects[name].entity.set_pose(sapien.Pose(v[:3], v[3:]))
+
+    if rows:
+        set_state(rows[0])
+    else:
+        for i in json.loads((e.directory / "messy.json").read_text())["items"]:
+            objects[i["slot"]].set_pose(sapien.Pose(np.array(i["transform"])))
+    start = poses()
+    meta = {"bodies": info, "goal": goal, "start": start, "home": e.arm.qpos.tolist()}
+    (out / "scene.json").write_text(json.dumps(meta, indent=2))
+    Image.fromarray(observe(e.scene.scene, e.camera)).save(out / "sapien_start.png")
+    if rows:
+        np.savez(
+            out / "motion.npz",
+            q=[s["state"]["joints"] + s["state"]["finger_joints"] for s in rows[1:]],
+            **{k: [np.array(s["poses"][k])[[0, 1, 2, 4, 5, 6, 3]] for s in rows[1:]] for k in start},
+        )
+        for s in rows[1:11]:
+            set_state(s)
+            observe(e.scene.scene, e.camera)
+        timings = []
+        for s in rows[1:]:
+            t = time.perf_counter()
+            set_state(s)
+            observe(e.scene.scene, e.camera)
+            timings.append((time.perf_counter() - t) * 1000)
+        np.savetxt(out / "sapien_ms.txt", timings)
+        print(task, "SAPIEN", 1000 / np.mean(timings), np.percentile(timings, [50, 95, 99]))
+    e.close()
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("output", type=Path)
+    p.add_argument("--recordings", type=Path, help="One model directory from Set B")
+    p.add_argument("--frames", type=int, default=300)
+    p.add_argument(
+        "--task",
+        choices=tomllib.loads((ROOT / "configs/organizeit_scoring.toml").read_text())["two_stage"],
+        required=True,
+    )
+    a = p.parse_args()
+    ep = None
+    if a.recordings:
+        ep = a.recordings / (a.recordings / (a.task + ".done")).read_text().strip()
+    export(a.task, a.output / a.task, ep, a.frames)

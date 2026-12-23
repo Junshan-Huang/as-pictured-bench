@@ -1,0 +1,44 @@
+# Set B in Newton
+
+This experiment builds the eight Set B scenes with the articulated Panda, Linear140 fingers, table, pedestal and free rigid objects. It leaves the benchmark CLI and official scores unchanged. The runtime uses standalone Newton 1.9.0, without Isaac Sim.
+
+## Reproduce
+
+Run from the repository root with the standard Set B dataset and SAPIEN environment installed. Use an independent Python 3.12 environment for Newton. The examples assume a headless Linux NVIDIA host with a working Vulkan driver and FFmpeg. Set `RECORDINGS` to the Opus 5.6 Set B directory containing the eight `oi_*.done` files and episode folders.
+
+```bash
+set -eu
+: "${RECORDINGS:?set the absolute path to the recorded Set B run}"
+out=output/$(date +%y%m%d-%H%M%S)-newton-b
+mkdir -p "$out/tmp"
+export TMPDIR=$PWD/$out/tmp XDG_CACHE_HOME=$PWD/$out/tmp/cache WARP_CACHE_PATH=$PWD/$out/tmp/warp
+export PYTHONPATH=$PWD/src PYGLET_HEADLESS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+src=scripts/newton
+uv venv --python 3.12 "$out/env"
+py=$out/env/bin/python
+uv pip install --python "$py" -r "$src/requirements.txt"
+for task in $("$py" -c 'import tomllib; print(*tomllib.load(open("configs/organizeit_scoring.toml","rb"))["two_stage"])'); do
+    folder=$out/assets/$task
+    .venv/bin/python "$src/export.py" "$out/assets" --task "$task" --recordings "$RECORDINGS"
+    .venv/bin/python "$src/rest.py" "$folder" "$out/physx"
+    "$py" "$src/physics.py" "$folder" "$out/dynamics"
+    "$py" "$src/camera.py" "$folder" "$out/newton-rtx" --backend rtx
+    "$py" "$src/camera.py" "$folder" "$out/newton-warp" --backend warp --samples 4
+done
+"$py" "$src/compare.py" "$out"
+episode=$RECORDINGS/$(cat "$RECORDINGS/oi_0930.done")
+for b in rtx warp; do
+    "$py" "$src/pick.py" "$out/assets/oi_0930" "$episode" "$out/live-$b" --backend "$b"
+    "$py" "$src/camera.py" "$out/assets/oi_0477" "$out/sustained-$b" --backend "$b" --repeat 12
+done
+```
+
+For stills and dynamics alone, omit `--recordings` in the export and skip the timing report and pick test. Without a recording the start is the raw messy layout. Use a fresh output directory. The motion tests use the actual episode reset.
+
+## How to interpret the outputs
+
+- The exporter reads SAPIEN once per scene. It transfers meshes, convex collision parts, mass properties, joint frames and RGB base textures. Texture resolution is capped at 2048² for objects and 4096 × 2048 for tables. Material maps, ground, lighting and tone mapping are approximate. Camera geometry stays fixed at 960 × 720 and 0.62 rad vertical FOV.
+- The camera test uses 300 evenly indexed moving samples per recording. Each backend gets the same joints and object transforms. Ten motion frames warm the renderer. Timing includes state changes, rendering and synchronous CPU RGB readback. It excludes startup, physics, I/O and encoding. RTX uses ViewerRTX with real-time path tracing, frame generation disabled, a dome and a broad key. Its stills settle for 20 extra frames. Warp uses SensorCamera with 4× SSAA and shadows. The SAPIEN reference uses the project's normal camera. Sampling, lighting and denoising differ. A replay of sparse motion can show more temporal artifacts than continuous motion.
+- The rest test advances five seconds of independent dynamics from each initial and target layout. It checks the shared Set B scorer. NPZ files contain every step in simulation order, nine robot coordinates then one xyz + xyzw pose per slot in scene.json start order. The last column of camera.csv counts individual frames above 1000/30 ms. FPS is total frames divided by total time.
+- Newton uses SolverMuJoCo on CPU at 2 ms with multiple contact points, friction including rolling and torsion, and zero proximity gap. This is a tuned contact model. PhysX uses the benchmark's 4 ms step. All 63 target instances should still pass after five seconds. No objects are pinned. The test does not establish general superiority or cover deformables.
+- The grasp test interpolates seven measured joints as servo references and ramps gripper targets for the first six actions in oi_0930. Long agent pauses are trimmed. All object motion and finger positions are solved. The recorded pick frame costs include 16 or 17 physics steps and one GPU render. Encoding runs afterward. This checks a manipulation primitive. The live agent interface, inverse kinematics, force protection, time accounting and full rollouts still use the production stack.
