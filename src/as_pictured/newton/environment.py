@@ -1,5 +1,7 @@
 """Live Newton + ViewerRTX episode using the standard SimpleRUA supervisor."""
 
+from dataclasses import replace
+from functools import partial
 import json
 
 import numpy as np
@@ -10,8 +12,9 @@ from simple_rua_envs.panda.robot import CAMERA_HZ, DEFAULT_GRIPPER, GRIPPERS, PH
 from ..env import AsPictured
 from ..scoring import Scorer
 from ..sources.organizeit import OrganizeItSource
+from . import checkpoint
 from .controller import (ACCELERATION, APPROACH_HEIGHT, APPROACH_SPEED, BRAKING_ACCELERATION,
-                         JERK, WRIST_APPROACH_SPEED, Controller, load)
+                         JERK, WRIST_APPROACH_SPEED, load)
 from .dynamics import (CONTACT_MIDPOINT, CONTACT_ONSET, DT, FRICTION_MIX, IMPEDANCE_RATIO,
                        NOSLIP_ITERATIONS, NOSLIP_TOLERANCE)
 from .rtx import RTX
@@ -19,7 +22,7 @@ from .world import ARMATURE, FINGER_STIFFNESS, World
 
 
 class NewtonEpisode(AsPictured):
-    controller = Controller
+    controller = checkpoint.RecordingController
     load = staticmethod(load)
 
     def __init__(self, task_id, assets, *, mark=lambda _: None):
@@ -32,7 +35,7 @@ class NewtonEpisode(AsPictured):
         self.gripper = DEFAULT_GRIPPER
         width = GRIPPERS[self.gripper]
         self.scorer = Scorer.from_task(task.directory, max_width=width)
-        self.trace = self.last_report = None
+        self.trace = self.last_report = self.endpoint = None
         mark("world")
         self.world = w = World(folder, ground_color=.94)
         self.camera = RTX(w, pbr=True, mark=mark)
@@ -68,6 +71,39 @@ class NewtonEpisode(AsPictured):
         except BaseException:
             self.close()
             raise
+
+    def configure_endpoint(self, path, seconds):
+        self.signature = checkpoint.identity(self.directory, self.spec.metadata["contact_physics"])
+        if path is None:
+            return
+        source = checkpoint.read(path, self.signature)
+        meta, arrays = source
+        self.controller = partial(checkpoint.RecordingController, endpoint=source)
+        q = arrays["joint_q"]
+        self.world.place(q[:9], dict(zip(self.world.slots, q[9:].reshape(-1, 7), strict=True)))
+        for _ in range(40):
+            start = self.camera.rgb()
+        self.scorer.limit = seconds
+        self.spec.metadata.update(time_limit_s=seconds, continuation=dict(
+            source=str(path.resolve()), tick=meta["tick"], total_ticks=meta["total_ticks"],
+            seconds=meta["seconds"], step=meta["step"], moving=bool(meta["job"])))
+        instruction = f"Continue from the current scene. You have {seconds} additional seconds. "
+        if meta["job"]:
+            instruction += "A previous motion is still running. Check the arm before commanding it. "
+        self.spec = replace(self.spec, start=start, instruction=instruction + self.instruction)
+
+    def evaluate(self, sample, seconds):
+        result = super().evaluate(sample, seconds)
+        meta, arrays = sample.pop("endpoint")
+        if meta["job"] and "path" not in arrays:
+            previous = self.endpoint[1]
+            arrays.update(path=previous["path"], path_velocity=previous["path_velocity"])
+        self.endpoint = meta, arrays
+        self.endpoint_seconds = seconds
+        return result
+
+    def save_endpoint(self, path):
+        checkpoint.save(path, self.signature, self.endpoint, self.endpoint_seconds)
 
     def still(self, layout):
         w = self.world

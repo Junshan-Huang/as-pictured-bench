@@ -46,6 +46,8 @@ def review_agent_errors(run, agent, result, last, events):
 
 def audit(run, *, objects=None, rescore_dir=None, newton=False):
     meta = read(run / "entry.json")
+    if "continuation" in meta:
+        raise ValueError(f"Continuation excluded from scoring: {run}")
     if newton:
         if not meta.get("experimental") or meta.get("simulator") != "newton" or "target_profile" in meta:
             raise ValueError(f"Expected a Newton real-time experiment: {run}")

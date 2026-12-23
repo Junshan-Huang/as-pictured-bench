@@ -86,6 +86,12 @@ def run(args, *, test_url=None):
     if adapter:
         options(agent, args.model, args.effort)
     label = f"{args.task}-{agent}" + ("-fixture" if test_url else "")
+    resume = getattr(args, "resume_from", None)
+    extra = getattr(args, "extra_seconds", None)
+    if (resume and not newton) or (extra is not None and (not resume or extra <= 0)):
+        raise ValueError("Use --resume-from with --newton-assets and a positive --extra-seconds")
+    if resume and not resume.is_file():
+        raise FileNotFoundError(resume)
     out = new_folder(args.output, label)
     print(out, flush=True)
     for name in ("work", "obs", "trace", "video"):
@@ -110,6 +116,8 @@ def run(args, *, test_url=None):
         else:
             env = make(args.task)
         stack.callback(env.close)
+        if newton:
+            env.configure_endpoint(resume, extra or 600)
         save_images(env.spec, out / "obs", ("goal",))
         # Scripted target probes have no run tool and never enter the leaderboard.
         # All live harnesses and standard suite audits require the sandbox.
@@ -121,7 +129,10 @@ def run(args, *, test_url=None):
                     simple_rua=subprocess.check_output(["git", "-C", ROOT / "external/SimpleRUA",
                                                         "rev-parse", "HEAD"], text=True).strip())
         if newton:
-            meta.update(experimental=True, simulator="newton", renderer="ViewerRTX")
+            meta.update(experimental=True, simulator="newton", renderer="ViewerRTX",
+                        endpoint="trace/endpoint.npz")
+            if resume:
+                meta.update(continuation=env.spec.metadata["continuation"], time_limit_s=env.scorer.limit)
         if driver:
             meta.update(experimental=True, target_profile=env.spec.metadata["target_profile"],
                         time_limit_s=env.scorer.limit)
@@ -135,8 +146,12 @@ def run(args, *, test_url=None):
             raise ValueError("Custom policies require --agent scripted")
         if agent == "scripted" and not policy:
             policy = "as_pictured.cli:probe"
-        result = supervise(out, env, agent, policy, args.model, args.effort, stack,
-                           harness=harness, driver=driver)
+        try:
+            result = supervise(out, env, agent, policy, args.model, args.effort, stack,
+                               harness=harness, driver=driver)
+        finally:
+            if newton and env.endpoint is not None:
+                env.save_endpoint(out / meta["endpoint"])
         if env.last_report is not None:
             (out / "final.json").write_text(json.dumps(asdict(env.last_report), indent=2))
     build(out, require_mp4=True, show_context=False)
@@ -149,7 +164,7 @@ def run(args, *, test_url=None):
             (raw / name).hardlink_to(out / "trace" / name)
     archive(out)
     export_host(out)
-    if newton:
+    if newton and not resume:
         from .leaderboard import audit
         verified = audit(out, newton=True)
         (out / "scores.json").write_text(json.dumps(verified, indent=2, allow_nan=False))
@@ -163,6 +178,8 @@ def main(argv=None):
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--newton-assets", type=Path, help="Run Newton + RTX with exported task folders")
     backend.add_argument("--target-profile", type=Path, help="Opt into experimental serial T execution")
+    parser.add_argument("--resume-from", type=Path, help="Start a separate Newton continuation from endpoint.npz")
+    parser.add_argument("--extra-seconds", type=int, help="Continuation time budget (default 600 s)")
     parser.add_argument("--policy", help="Scripted module:function")
     parser.add_argument("--model")
     parser.add_argument("--effort")

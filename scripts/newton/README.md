@@ -164,3 +164,17 @@ The test lowers an open gripper through the handle and then repeats the descent 
 The knife with asset ID `objaverse:obj:knife:7` has separate blade and handle meshes. The previous 32 convex pieces produced 60 simultaneous contacts with the board in the goal pose. The exporter uses one blade hull and five handle sections. The four cuts in `newton_hull_cuts_mm` follow the handle's changing width in its local frame. The convex volumes exceed the closed visual meshes by 1.93% for the blade and 1.02% for the handle. Mass, inertia and rendering are unchanged. Re-export both board scenes when moving from the original Newton version.
 
 Run `TestBoard` against fresh exports to check the clearance of the handle, solid contact, lateral sliding and drift in both goal layouts. For a full idle test, initialize a fresh solver for each start and goal layout, step for 900 simulated seconds and compare each one-second pose sample with the one at 5 seconds. Also check initial settling separately against the supplied poses. Measure the cost with the target layout loaded, as stacked objects can generate many more contacts than the initial layout.
+
+## Continue a Newton episode
+
+The CLI saves `trace/endpoint.npz` at the last evaluated frame on exit or timeout. It also attempts this during Python exception cleanup. Hard kills and loss of power can prevent the write. Keep the matching exported scene directory. The snapshot contains private state and belongs outside the agent sandbox.
+
+```bash
+"$py" -m as_pictured.cli --task "$task" --newton-assets "$out/live" \
+  --resume-from "$previous/trace/endpoint.npz" --extra-seconds 600 \
+  --agent scripted --output "$out/continuations"
+```
+
+Use the usual agent, model and effort flags for a live trial. The default extra budget is 600 seconds. The new directory has its own video, timing, scores per frame, agent workspace and endpoint. Its entry records the parent path and tick. The official audit rejects continuations. The original score stays fixed.
+
+The physics worker restores Newton coordinates and velocities, MuJoCo integration state, drive targets, contact flags, wrist history, and any active motion or retreat. The new segment starts at local tick zero. Remaining motion from the parent is logged as `continuation.motion.*`. The agent starts a new session with the restored observation and goal. Conversation, outstanding model requests, scripts and unissued actions are outside the snapshot. Older pose-only archives lack the required state.
